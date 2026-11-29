@@ -31,6 +31,8 @@ MODEL_MODES = {
     "qwen35_9b_zero_shot": "zero_shot",
     "qwen35_9b_lora_sft": "lora_sft",
     "qwen35_9b_lora_rs": "lora_rs_improved",
+    "qwen35_9b_lora_rl": "lora_rl",
+    "qwen35_9b_lora_rl_v2": "lora_rl_v2",
 }
 AGENT_LABELS = {
     "human": "真人玩家",
@@ -44,6 +46,8 @@ AGENT_LABELS = {
     "qwen35_9b_zero_shot": "Qwen3.5-9B Zero-Shot",
     "qwen35_9b_lora_sft": "Qwen3.5-9B LoRA-SFT",
     "qwen35_9b_lora_rs": "Qwen3.5-9B LoRA-RS",
+    "qwen35_9b_lora_rl": "Qwen3.5-9B LoRA-RL (v1)",
+    "qwen35_9b_lora_rl_v2": "Qwen3.5-9B LoRA-RL v2",
 }
 DEFAULT_HUMAN_LOG_PATH = Path("outputs/human_games/human_games.jsonl")
 
@@ -99,6 +103,10 @@ def configured_agent_factory(config: dict[str, Any]) -> AgentFactory:
             adapter = config["sft_adapter"]
         elif spec.endswith("lora_rs"):
             adapter = config["rs_adapter"]
+        elif spec.endswith("lora_rl_v2"):
+            adapter = config["rl_v2_adapter"]
+        elif spec.endswith("lora_rl"):
+            adapter = config["rl_adapter"]
         return LLMAgent(
             name=spec, mode=MODEL_MODES[spec], model_version=config["base_model"],
             backend=backend, adapter_path=adapter, seed=seed,
@@ -666,11 +674,22 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
         ai_choices.append("qwen35_9b_lora_sft")
     if config.get("rs_adapter"):
         ai_choices.append("qwen35_9b_lora_rs")
+    if config.get("rl_adapter"):
+        ai_choices.append("qwen35_9b_lora_rl")
+    if config.get("rl_v2_adapter"):
+        ai_choices.append("qwen35_9b_lora_rl_v2")
 
     all_seat_choices = [("真人玩家 (human)", "human")] + [(_agent_label(c), c) for c in ai_choices]
-    default_s1 = "qwen35_9b_lora_sft" if "qwen35_9b_lora_sft" in ai_choices else "honest_conservative"
-    default_s2 = "qwen35_9b_lora_rs" if "qwen35_9b_lora_rs" in ai_choices else "aggressive_bluffer"
-    default_s3 = "card_counter"
+    default_s1 = (
+        "qwen35_9b_lora_rl" if "qwen35_9b_lora_rl" in ai_choices
+        else ("qwen35_9b_lora_sft" if "qwen35_9b_lora_sft" in ai_choices else "honest_conservative")
+    )
+    default_s2 = (
+        "qwen35_9b_lora_rl_v2" if "qwen35_9b_lora_rl_v2" in ai_choices
+        else ("qwen35_9b_lora_sft" if "qwen35_9b_lora_rl" in ai_choices and "qwen35_9b_lora_sft" in ai_choices
+              else ("qwen35_9b_lora_rs" if "qwen35_9b_lora_rs" in ai_choices else "aggressive_bluffer"))
+    )
+    default_s3 = "qwen35_9b_lora_sft" if ("qwen35_9b_lora_rl" in ai_choices and "qwen35_9b_lora_rl_v2" in ai_choices and "qwen35_9b_lora_sft" in ai_choices) else "card_counter"
 
     with gr.Blocks(title="骗子酒馆 AI 决策复盘工作台") as demo:
         session_state = gr.State(None)
@@ -783,6 +802,13 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
             return render_replay_markdown(data), data
 
         def preset_mixed():
+            if "qwen35_9b_lora_rl" in ai_choices:
+                return (
+                    "human",
+                    "qwen35_9b_lora_rl",
+                    "qwen35_9b_lora_sft" if "qwen35_9b_lora_sft" in ai_choices else "chameleon_adaptive",
+                    "card_counter",
+                )
             return (
                 "human",
                 "qwen35_9b_lora_sft" if "qwen35_9b_lora_sft" in ai_choices else "card_counter",
@@ -791,6 +817,10 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
             )
 
         def preset_hard():
+            if "qwen35_9b_lora_rl" in ai_choices:
+                s2 = "qwen35_9b_lora_rl_v2" if "qwen35_9b_lora_rl_v2" in ai_choices else "qwen35_9b_lora_rl"
+                s3 = "qwen35_9b_lora_sft" if "qwen35_9b_lora_sft" in ai_choices else "qwen35_9b_lora_rl"
+                return ("human", "qwen35_9b_lora_rl", s2, s3)
             if "qwen35_9b_lora_sft" in ai_choices and "qwen35_9b_lora_rs" in ai_choices:
                 return ("human", "qwen35_9b_lora_sft", "qwen35_9b_lora_rs", "qwen35_9b_lora_sft")
             return ("human", "card_counter", "chameleon_adaptive", "paranoid_hunter")

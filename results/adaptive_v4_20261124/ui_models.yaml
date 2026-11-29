@@ -4,6 +4,7 @@ budget_path: outputs/budget_usage.jsonl
 classifier_weights: results/adaptive_v4_20261124/models/small_classifier_weights.json
 sft_adapter: results/adaptive_v4_20261124/models/sft/adapter_metadata.json
 rl_adapter: results/adaptive_v4_20261124/models/rl/adapter_metadata.json
+rl_v2_adapter: results/adaptive_v4_20261124/models/rl_v2/adapter_metadata.json
 method_version: adaptive_v4
 contract:
   decision_schema_version: action_and_binary_belief_v2

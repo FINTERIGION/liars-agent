@@ -1,0 +1,86 @@
+{
+  "contract": {
+    "rules_version": "liars_bar_research_v2",
+    "observation_version": "public_history_count_profile_v4",
+    "teacher_version": "calibrated_posterior_continuation_v4",
+    "decision_schema_version": "action_and_binary_belief_v2",
+    "prompt_sha256": "d6e6ce1b6a59ace9aae80fe29ec2e34a41a3d67bc8798b0b66c192e977ebcac9"
+  },
+  "method_version": "adaptive_v4",
+  "adapter_name": "qwen35_9b_liars_lora_rl_v2_adaptive_v4",
+  "base_model": "Qwen/Qwen3.5-9B",
+  "platform": "tinker",
+  "backend": "tinker",
+  "stage": "rl",
+  "rl_variant": "rl_v2",
+  "training_status": "complete",
+  "formal_training_complete": true,
+  "tasks": [
+    "action",
+    "belief"
+  ],
+  "source_sft_state_path": "tinker://07a161e2-828c-5b76-8e6f-4a658e024f7f:train:0/weights/sft-epoch-3",
+  "lora_config": {
+    "r": 16,
+    "train_mlp": true,
+    "train_attn": true,
+    "train_unembed": false
+  },
+  "sampler_path": "tinker://6693ef0a-59a3-556c-87d2-1bce57c06d5d:train:0/sampler_weights/rl_v2-final",
+  "state_path": "tinker://6693ef0a-59a3-556c-87d2-1bce57c06d5d:train:0/weights/rl_v2-final",
+  "final_sampler_path": "tinker://6693ef0a-59a3-556c-87d2-1bce57c06d5d:train:0/sampler_weights/rl_v2-final",
+  "final_state_path": "tinker://6693ef0a-59a3-556c-87d2-1bce57c06d5d:train:0/weights/rl_v2-final",
+  "best_checkpoint": {
+    "step": 80,
+    "win_rate": 0.75,
+    "challenge_hit_rate": 0.6471,
+    "fallback_rate": 0.0,
+    "state_path": "tinker://6693ef0a-59a3-556c-87d2-1bce57c06d5d:train:0/weights/rl_v2-final",
+    "sampler_path": "tinker://6693ef0a-59a3-556c-87d2-1bce57c06d5d:train:0/sampler_weights/rl_v2-final"
+  },
+  "rl_config": {
+    "loss_fn": "ppo",
+    "loss_fn_config": null,
+    "num_steps": 80,
+    "groups_per_step": 5,
+    "group_size": 4,
+    "learning_rate": 3e-05,
+    "temperature": 1.0,
+    "top_p": 0.98,
+    "win_weight": 0.7,
+    "round_survival_weight": 0.3,
+    "fallback_penalty": -1.0,
+    "clip_advantage": 3.0,
+    "gamma": 0.9,
+    "challenge_hit_bonus": 0.15,
+    "caught_bluff_penalty": -0.2,
+    "belief_aux_batch_size": 8,
+    "belief_aux_weight": 0.25,
+    "on_policy_belief_ratio": 0.5,
+    "rollout_workers": 4,
+    "eval_every_steps": 10,
+    "eval_blocks": 6,
+    "eval_temperature": 0.2,
+    "seed": 42
+  },
+  "summary": {
+    "total_steps": 80,
+    "mean_win_rate": 0.6344,
+    "final_5_win_rate": 0.65,
+    "best_val_step": 80,
+    "best_val_win_rate": 0.75,
+    "wall_time_sec": 27109.18
+  },
+  "cost_accounting": {
+    "budget_limit_usd": 5000.0,
+    "estimated_cost_usd": 1045.4606559460517,
+    "reserved_unknown_usd": 0,
+    "pending_requests": 0,
+    "prompt_tokens": 589827465,
+    "completion_tokens": 1837713,
+    "completion_tokens_upper_bound": 107319,
+    "training_tokens": 592578794,
+    "accounting": "token-based estimate; generated-token upper bounds are separate from observed completion_tokens; provider invoice not inferred",
+    "ledger_path": "/home/nanobot/.nanobot/workspace/liars-agent/outputs/budget_usage.jsonl"
+  }
+}

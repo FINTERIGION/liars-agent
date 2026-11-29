@@ -32,64 +32,76 @@
   <text x="580" y="64" font-size="13" fill="#1e293b">固定训练对手池 (Seen Pool)</text>
   <rect x="560" y="74" width="14" height="14" fill="#0d9488" rx="2"/>
   <text x="580" y="86" font-size="13" fill="#1e293b">含未见对手测试池 (Unseen Pool)</text>
-  <rect x="121" y="357" width="38" height="13" fill="#2563eb" rx="3" opacity="0.9"/>
-  <line x1="140" y1="349" x2="140" y2="365" stroke="#0f172a" stroke-width="1.8"/>
-  <line x1="134" y1="349" x2="146" y2="349" stroke="#0f172a" stroke-width="1.8"/>
-  <line x1="134" y1="365" x2="146" y2="365" stroke="#0f172a" stroke-width="1.8"/>
-  <text x="140" y="343" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">4.4%</text>
-  <rect x="165" y="330" width="38" height="40" fill="#0d9488" rx="3" opacity="0.9"/>
-  <line x1="184" y1="316" x2="184" y2="345" stroke="#0f172a" stroke-width="1.8"/>
-  <line x1="178" y1="316" x2="190" y2="316" stroke="#0f172a" stroke-width="1.8"/>
-  <line x1="178" y1="345" x2="190" y2="345" stroke="#0f172a" stroke-width="1.8"/>
-  <text x="184" y="310" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">13.3%</text>
-  <text x="162" y="396" text-anchor="middle" font-size="13" font-weight="600" fill="#1e293b">Qwen3.5-9B Zero-shot</text>
-  <text x="162" y="414" text-anchor="middle" font-size="11" fill="#475569">blocks=45/45</text>
-  <rect x="265" y="240" width="38" height="130" fill="#2563eb" rx="3" opacity="0.9"/>
-  <line x1="284" y1="222" x2="284" y2="261" stroke="#0f172a" stroke-width="1.8"/>
-  <line x1="278" y1="222" x2="290" y2="222" stroke="#0f172a" stroke-width="1.8"/>
-  <line x1="278" y1="261" x2="290" y2="261" stroke="#0f172a" stroke-width="1.8"/>
-  <text x="284" y="216" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">43.3%</text>
-  <rect x="309" y="237" width="38" height="133" fill="#0d9488" rx="3" opacity="0.9"/>
-  <line x1="328" y1="217" x2="328" y2="257" stroke="#0f172a" stroke-width="1.8"/>
-  <line x1="322" y1="217" x2="334" y2="217" stroke="#0f172a" stroke-width="1.8"/>
-  <line x1="322" y1="257" x2="334" y2="257" stroke="#0f172a" stroke-width="1.8"/>
-  <text x="328" y="211" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">44.4%</text>
-  <text x="306" y="396" text-anchor="middle" font-size="13" font-weight="600" fill="#1e293b">Small classifier</text>
-  <text x="306" y="414" text-anchor="middle" font-size="11" fill="#475569">blocks=45/45</text>
-  <rect x="409" y="330" width="38" height="40" fill="#2563eb" rx="3" opacity="0.9"/>
-  <line x1="428" y1="316" x2="428" y2="344" stroke="#0f172a" stroke-width="1.8"/>
-  <line x1="422" y1="316" x2="434" y2="316" stroke="#0f172a" stroke-width="1.8"/>
-  <line x1="422" y1="344" x2="434" y2="344" stroke="#0f172a" stroke-width="1.8"/>
-  <text x="428" y="310" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">13.3%</text>
-  <rect x="453" y="317" width="38" height="53" fill="#0d9488" rx="3" opacity="0.9"/>
-  <line x1="472" y1="299" x2="472" y2="335" stroke="#0f172a" stroke-width="1.8"/>
-  <line x1="466" y1="299" x2="478" y2="299" stroke="#0f172a" stroke-width="1.8"/>
-  <line x1="466" y1="335" x2="478" y2="335" stroke="#0f172a" stroke-width="1.8"/>
-  <text x="472" y="293" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">17.8%</text>
-  <text x="450" y="396" text-anchor="middle" font-size="13" font-weight="600" fill="#1e293b">Card counter</text>
-  <text x="450" y="414" text-anchor="middle" font-size="11" fill="#475569">blocks=45/45</text>
-  <rect x="553" y="109" width="38" height="261" fill="#2563eb" rx="3" opacity="0.9"/>
-  <line x1="572" y1="95" x2="572" y2="122" stroke="#0f172a" stroke-width="1.8"/>
-  <line x1="566" y1="95" x2="578" y2="95" stroke="#0f172a" stroke-width="1.8"/>
-  <line x1="566" y1="122" x2="578" y2="122" stroke="#0f172a" stroke-width="1.8"/>
-  <text x="572" y="89" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">87.2%</text>
-  <rect x="597" y="147" width="38" height="223" fill="#0d9488" rx="3" opacity="0.9"/>
-  <line x1="616" y1="129" x2="616" y2="165" stroke="#0f172a" stroke-width="1.8"/>
-  <line x1="610" y1="129" x2="622" y2="129" stroke="#0f172a" stroke-width="1.8"/>
-  <line x1="610" y1="165" x2="622" y2="165" stroke="#0f172a" stroke-width="1.8"/>
-  <text x="616" y="123" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">74.4%</text>
-  <text x="594" y="396" text-anchor="middle" font-size="13" font-weight="600" fill="#1e293b">Qwen3.5-9B SFT</text>
-  <text x="594" y="414" text-anchor="middle" font-size="11" fill="#475569">blocks=45/45</text>
-  <rect x="697" y="94" width="38" height="276" fill="#2563eb" rx="3" opacity="0.9"/>
-  <line x1="716" y1="84" x2="716" y2="104" stroke="#0f172a" stroke-width="1.8"/>
-  <line x1="710" y1="84" x2="722" y2="84" stroke="#0f172a" stroke-width="1.8"/>
-  <line x1="710" y1="104" x2="722" y2="104" stroke="#0f172a" stroke-width="1.8"/>
-  <text x="716" y="78" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">92.2%</text>
-  <rect x="741" y="140" width="38" height="230" fill="#0d9488" rx="3" opacity="0.9"/>
-  <line x1="760" y1="122" x2="760" y2="159" stroke="#0f172a" stroke-width="1.8"/>
-  <line x1="754" y1="122" x2="766" y2="122" stroke="#0f172a" stroke-width="1.8"/>
-  <line x1="754" y1="159" x2="766" y2="159" stroke="#0f172a" stroke-width="1.8"/>
-  <text x="760" y="116" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">76.7%</text>
-  <text x="738" y="396" text-anchor="middle" font-size="13" font-weight="600" fill="#1e293b">Qwen3.5-9B RL</text>
-  <text x="738" y="414" text-anchor="middle" font-size="11" fill="#475569">blocks=45/45</text>
+  <rect x="109" y="357" width="38" height="13" fill="#2563eb" rx="3" opacity="0.9"/>
+  <line x1="128" y1="349" x2="128" y2="365" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="122" y1="349" x2="134" y2="349" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="122" y1="365" x2="134" y2="365" stroke="#0f172a" stroke-width="1.8"/>
+  <text x="128" y="343" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">4.4%</text>
+  <rect x="153" y="330" width="38" height="40" fill="#0d9488" rx="3" opacity="0.9"/>
+  <line x1="172" y1="316" x2="172" y2="345" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="166" y1="316" x2="178" y2="316" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="166" y1="345" x2="178" y2="345" stroke="#0f172a" stroke-width="1.8"/>
+  <text x="172" y="310" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">13.3%</text>
+  <text x="150" y="396" text-anchor="middle" font-size="13" font-weight="600" fill="#1e293b">Qwen3.5-9B Zero-shot</text>
+  <text x="150" y="414" text-anchor="middle" font-size="11" fill="#475569">blocks=45/45</text>
+  <rect x="229" y="240" width="38" height="130" fill="#2563eb" rx="3" opacity="0.9"/>
+  <line x1="248" y1="222" x2="248" y2="261" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="242" y1="222" x2="254" y2="222" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="242" y1="261" x2="254" y2="261" stroke="#0f172a" stroke-width="1.8"/>
+  <text x="248" y="216" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">43.3%</text>
+  <rect x="273" y="237" width="38" height="133" fill="#0d9488" rx="3" opacity="0.9"/>
+  <line x1="292" y1="217" x2="292" y2="257" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="286" y1="217" x2="298" y2="217" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="286" y1="257" x2="298" y2="257" stroke="#0f172a" stroke-width="1.8"/>
+  <text x="292" y="211" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">44.4%</text>
+  <text x="270" y="396" text-anchor="middle" font-size="13" font-weight="600" fill="#1e293b">Small classifier</text>
+  <text x="270" y="414" text-anchor="middle" font-size="11" fill="#475569">blocks=45/45</text>
+  <rect x="349" y="330" width="38" height="40" fill="#2563eb" rx="3" opacity="0.9"/>
+  <line x1="368" y1="316" x2="368" y2="344" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="362" y1="316" x2="374" y2="316" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="362" y1="344" x2="374" y2="344" stroke="#0f172a" stroke-width="1.8"/>
+  <text x="368" y="310" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">13.3%</text>
+  <rect x="393" y="317" width="38" height="53" fill="#0d9488" rx="3" opacity="0.9"/>
+  <line x1="412" y1="299" x2="412" y2="335" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="406" y1="299" x2="418" y2="299" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="406" y1="335" x2="418" y2="335" stroke="#0f172a" stroke-width="1.8"/>
+  <text x="412" y="293" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">17.8%</text>
+  <text x="390" y="396" text-anchor="middle" font-size="13" font-weight="600" fill="#1e293b">Card counter</text>
+  <text x="390" y="414" text-anchor="middle" font-size="11" fill="#475569">blocks=45/45</text>
+  <rect x="469" y="109" width="38" height="261" fill="#2563eb" rx="3" opacity="0.9"/>
+  <line x1="488" y1="95" x2="488" y2="122" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="482" y1="95" x2="494" y2="95" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="482" y1="122" x2="494" y2="122" stroke="#0f172a" stroke-width="1.8"/>
+  <text x="488" y="89" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">87.2%</text>
+  <rect x="513" y="147" width="38" height="223" fill="#0d9488" rx="3" opacity="0.9"/>
+  <line x1="532" y1="129" x2="532" y2="165" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="526" y1="129" x2="538" y2="129" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="526" y1="165" x2="538" y2="165" stroke="#0f172a" stroke-width="1.8"/>
+  <text x="532" y="123" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">74.4%</text>
+  <text x="510" y="396" text-anchor="middle" font-size="13" font-weight="600" fill="#1e293b">Qwen3.5-9B SFT</text>
+  <text x="510" y="414" text-anchor="middle" font-size="11" fill="#475569">blocks=45/45</text>
+  <rect x="589" y="94" width="38" height="276" fill="#2563eb" rx="3" opacity="0.9"/>
+  <line x1="608" y1="84" x2="608" y2="104" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="602" y1="84" x2="614" y2="84" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="602" y1="104" x2="614" y2="104" stroke="#0f172a" stroke-width="1.8"/>
+  <text x="608" y="78" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">92.2%</text>
+  <rect x="633" y="140" width="38" height="230" fill="#0d9488" rx="3" opacity="0.9"/>
+  <line x1="652" y1="122" x2="652" y2="159" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="646" y1="122" x2="658" y2="122" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="646" y1="159" x2="658" y2="159" stroke="#0f172a" stroke-width="1.8"/>
+  <text x="652" y="116" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">76.7%</text>
+  <text x="630" y="396" text-anchor="middle" font-size="13" font-weight="600" fill="#1e293b">Qwen3.5-9B RL</text>
+  <text x="630" y="414" text-anchor="middle" font-size="11" fill="#475569">blocks=45/45</text>
+  <rect x="709" y="100" width="38" height="270" fill="#2563eb" rx="3" opacity="0.9"/>
+  <line x1="728" y1="87" x2="728" y2="114" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="722" y1="87" x2="734" y2="87" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="722" y1="114" x2="734" y2="114" stroke="#0f172a" stroke-width="1.8"/>
+  <text x="728" y="81" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">90.0%</text>
+  <rect x="753" y="140" width="38" height="230" fill="#0d9488" rx="3" opacity="0.9"/>
+  <line x1="772" y1="122" x2="772" y2="160" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="766" y1="122" x2="778" y2="122" stroke="#0f172a" stroke-width="1.8"/>
+  <line x1="766" y1="160" x2="778" y2="160" stroke="#0f172a" stroke-width="1.8"/>
+  <text x="772" y="116" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">76.7%</text>
+  <text x="750" y="396" text-anchor="middle" font-size="13" font-weight="600" fill="#1e293b">Qwen3.5-9B RL v2</text>
+  <text x="750" y="414" text-anchor="middle" font-size="11" fill="#475569">blocks=45/45</text>
 </svg>
