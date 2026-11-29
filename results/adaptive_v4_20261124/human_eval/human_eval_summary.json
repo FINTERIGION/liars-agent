@@ -1,0 +1,516 @@
+{
+  "session_date": "2026-11-29",
+  "source_archive": "results/adaptive_v4_20261124/human_eval/collaborator_demo_20261129.jsonl.gz",
+  "total_games": 15,
+  "human_games": 13,
+  "human_wins": 5,
+  "spectate_games": 2,
+  "estimated_demo_cost_usd": 1.51,
+  "agents": {
+    "human_player": {
+      "games": 13,
+      "wins": 5,
+      "win_rate": 0.3846,
+      "decisions": 174,
+      "fallbacks": 0,
+      "plays": 160,
+      "overall_bluff_rate": 0.5813,
+      "vol_bluff_rate_with_truth": 0.5442,
+      "single_plays": 50,
+      "single_bluff_rate": 0.4,
+      "multi_plays": 110,
+      "multi_play_ratio": 0.6875,
+      "multi_bluff_rate": 0.6636,
+      "vol_chals": 14,
+      "vol_chal_rate": 0.0979,
+      "vol_chal_hits": 1,
+      "vol_chal_hit_rate": 0.0714,
+      "truth_card_chals": 8,
+      "truth_card_chal_opps": 127,
+      "caught_bluffs": 17,
+      "deaths": {
+        "caught_bluff": 5,
+        "vol_chal_miss": 3
+      },
+      "killed_human": 0,
+      "killed_by_human": 0,
+      "mean_latency_ms": 0.0
+    },
+    "qwen35_9b_lora_rl": {
+      "games": 12,
+      "wins": 2,
+      "win_rate": 0.1667,
+      "decisions": 199,
+      "fallbacks": 0,
+      "plays": 149,
+      "overall_bluff_rate": 0.2282,
+      "vol_bluff_rate_with_truth": 0.2014,
+      "single_plays": 77,
+      "single_bluff_rate": 0.4416,
+      "multi_plays": 72,
+      "multi_play_ratio": 0.4832,
+      "multi_bluff_rate": 0.0,
+      "vol_chals": 50,
+      "vol_chal_rate": 0.3067,
+      "vol_chal_hits": 18,
+      "vol_chal_hit_rate": 0.36,
+      "truth_card_chals": 0,
+      "truth_card_chal_opps": 110,
+      "caught_bluffs": 4,
+      "deaths": {
+        "vol_chal_miss": 10
+      },
+      "killed_human": 2,
+      "killed_by_human": 3,
+      "mean_latency_ms": 5520.3
+    },
+    "qwen35_9b_lora_rl_v2": {
+      "games": 18,
+      "wins": 6,
+      "win_rate": 0.3333,
+      "decisions": 327,
+      "fallbacks": 0,
+      "plays": 288,
+      "overall_bluff_rate": 0.2951,
+      "vol_bluff_rate_with_truth": 0.2425,
+      "single_plays": 267,
+      "single_bluff_rate": 0.3184,
+      "multi_plays": 21,
+      "multi_play_ratio": 0.0729,
+      "multi_bluff_rate": 0.0,
+      "vol_chals": 34,
+      "vol_chal_rate": 0.1245,
+      "vol_chal_hits": 6,
+      "vol_chal_hit_rate": 0.1765,
+      "truth_card_chals": 0,
+      "truth_card_chal_opps": 224,
+      "caught_bluffs": 12,
+      "deaths": {
+        "caught_bluff": 4,
+        "vol_chal_miss": 6,
+        "forced_chal": 2
+      },
+      "killed_human": 1,
+      "killed_by_human": 5,
+      "mean_latency_ms": 5662.3
+    },
+    "qwen35_9b_lora_sft": {
+      "games": 15,
+      "wins": 2,
+      "win_rate": 0.1333,
+      "decisions": 272,
+      "fallbacks": 0,
+      "plays": 208,
+      "overall_bluff_rate": 0.3702,
+      "vol_bluff_rate_with_truth": 0.2842,
+      "single_plays": 116,
+      "single_bluff_rate": 0.6638,
+      "multi_plays": 92,
+      "multi_play_ratio": 0.4423,
+      "multi_bluff_rate": 0.0,
+      "vol_chals": 63,
+      "vol_chal_rate": 0.289,
+      "vol_chal_hits": 19,
+      "vol_chal_hit_rate": 0.3016,
+      "truth_card_chals": 0,
+      "truth_card_chal_opps": 134,
+      "caught_bluffs": 11,
+      "deaths": {
+        "vol_chal_miss": 12,
+        "forced_chal": 1
+      },
+      "killed_human": 5,
+      "killed_by_human": 3,
+      "mean_latency_ms": 5670.9
+    },
+    "honest_conservative": {
+      "games": 2,
+      "wins": 0,
+      "win_rate": 0.0,
+      "decisions": 22,
+      "fallbacks": 0,
+      "plays": 15,
+      "overall_bluff_rate": 0.1333,
+      "vol_bluff_rate_with_truth": 0.0,
+      "single_plays": 15,
+      "single_bluff_rate": 0.1333,
+      "multi_plays": 0,
+      "multi_play_ratio": 0.0,
+      "multi_bluff_rate": 0.0,
+      "vol_chals": 7,
+      "vol_chal_rate": 0.4118,
+      "vol_chal_hits": 0,
+      "vol_chal_hit_rate": 0.0,
+      "truth_card_chals": 7,
+      "truth_card_chal_opps": 15,
+      "caught_bluffs": 0,
+      "deaths": {
+        "vol_chal_miss": 2
+      },
+      "killed_human": 0,
+      "killed_by_human": 0,
+      "mean_latency_ms": 0.0
+    }
+  },
+  "human_challenging_ai": {
+    "qwen35_9b_lora_rl_v2": {
+      "hits": 0,
+      "total": 5
+    },
+    "qwen35_9b_lora_sft": {
+      "hits": 1,
+      "total": 3
+    },
+    "qwen35_9b_lora_rl": {
+      "hits": 0,
+      "total": 6
+    }
+  },
+  "ai_challenging_human": {
+    "qwen35_9b_lora_rl": {
+      "hits": 7,
+      "total": 15
+    },
+    "qwen35_9b_lora_sft": {
+      "hits": 10,
+      "total": 18
+    },
+    "qwen35_9b_lora_rl_v2": {
+      "hits": 0,
+      "total": 7
+    }
+  },
+  "ai_challenging_human_by_count": {
+    "qwen35_9b_lora_rl:1-card": {
+      "hits": 2,
+      "total": 7
+    },
+    "qwen35_9b_lora_sft:2-3-card": {
+      "hits": 6,
+      "total": 13
+    },
+    "qwen35_9b_lora_rl_v2:2-3-card": {
+      "hits": 0,
+      "total": 3
+    },
+    "qwen35_9b_lora_sft:1-card": {
+      "hits": 4,
+      "total": 5
+    },
+    "qwen35_9b_lora_rl:2-3-card": {
+      "hits": 5,
+      "total": 8
+    },
+    "qwen35_9b_lora_rl_v2:1-card": {
+      "hits": 0,
+      "total": 4
+    }
+  },
+  "ai_latency_by_belief_source": {
+    "not_requested": {
+      "count": 143,
+      "mean_ms": 2482.1,
+      "median_ms": 2333.1,
+      "p90_ms": 3311.6
+    },
+    "not_applicable": {
+      "count": 138,
+      "mean_ms": 2527.2,
+      "median_ms": 2338.2,
+      "p90_ms": 3319.0
+    },
+    "model": {
+      "count": 517,
+      "mean_ms": 7328.6,
+      "median_ms": 7029.7,
+      "p90_ms": 8065.1
+    }
+  },
+  "games": [
+    {
+      "index": 1,
+      "saved_at": "2026-11-29T13:18:08.325449+00:00",
+      "game_id": "ui_369b48d991b547c1982fb0fa78675d18",
+      "seat_agent_names": [
+        "human_player",
+        "qwen35_9b_lora_rl",
+        "qwen35_9b_lora_rl_v2",
+        "qwen35_9b_lora_sft"
+      ],
+      "human_seat": 0,
+      "human_won": false,
+      "winner_seat": 1,
+      "winner_agent": "qwen35_9b_lora_rl",
+      "total_rounds": 6,
+      "total_steps": 30,
+      "human_outcome": "R1:caught_bluff_vs_qwen35_9b_lora_rl_shot_1/6",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 2,
+      "saved_at": "2026-11-29T13:20:33.816139+00:00",
+      "game_id": "ui_0801e046a4944f4aac13c34d5ec2505e",
+      "seat_agent_names": [
+        "qwen35_9b_lora_rl_v2",
+        "human_player",
+        "qwen35_9b_lora_sft",
+        "qwen35_9b_lora_rl_v2"
+      ],
+      "human_seat": 1,
+      "human_won": true,
+      "winner_seat": 1,
+      "winner_agent": "human_player",
+      "total_rounds": 7,
+      "total_steps": 40,
+      "human_outcome": "won",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 3,
+      "saved_at": "2026-11-29T13:28:42.112854+00:00",
+      "game_id": "ui_6039558fc1bc4913b2df21202a793127",
+      "seat_agent_names": [
+        "qwen35_9b_lora_sft",
+        "qwen35_9b_lora_rl_v2",
+        "qwen35_9b_lora_rl_v2",
+        "human_player"
+      ],
+      "human_seat": 3,
+      "human_won": false,
+      "winner_seat": 0,
+      "winner_agent": "qwen35_9b_lora_sft",
+      "total_rounds": 11,
+      "total_steps": 58,
+      "human_outcome": "R2:caught_bluff_vs_qwen35_9b_lora_sft_shot_1/6",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 4,
+      "saved_at": "2026-11-29T13:38:04.040630+00:00",
+      "game_id": "ui_450104bb6ac54325bf31c279bda49d7a",
+      "seat_agent_names": [
+        "human_player",
+        "qwen35_9b_lora_rl_v2",
+        "qwen35_9b_lora_rl_v2",
+        "qwen35_9b_lora_sft"
+      ],
+      "human_seat": 0,
+      "human_won": false,
+      "winner_seat": 2,
+      "winner_agent": "qwen35_9b_lora_rl_v2",
+      "total_rounds": 12,
+      "total_steps": 72,
+      "human_outcome": "R2:vol_chal_miss_vs_qwen35_9b_lora_sft_shot_1/6",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 5,
+      "saved_at": "2026-11-29T13:46:45.842521+00:00",
+      "game_id": "ui_815f16e1ca124183b8a443c5e52f2d15",
+      "seat_agent_names": [
+        "qwen35_9b_lora_rl_v2",
+        "qwen35_9b_lora_sft",
+        "qwen35_9b_lora_rl",
+        "human_player"
+      ],
+      "human_seat": 3,
+      "human_won": false,
+      "winner_seat": 0,
+      "winner_agent": "qwen35_9b_lora_rl_v2",
+      "total_rounds": 14,
+      "total_steps": 72,
+      "human_outcome": "R6:vol_chal_miss_vs_qwen35_9b_lora_rl_shot_2/6",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 6,
+      "saved_at": "2026-11-29T14:06:41.501611+00:00",
+      "game_id": "ui_a0b79175f5da4df285fa520b7e507778",
+      "seat_agent_names": [
+        "human_player",
+        "qwen35_9b_lora_sft",
+        "qwen35_9b_lora_rl_v2",
+        "qwen35_9b_lora_rl"
+      ],
+      "human_seat": 0,
+      "human_won": false,
+      "winner_seat": 2,
+      "winner_agent": "qwen35_9b_lora_rl_v2",
+      "total_rounds": 14,
+      "total_steps": 73,
+      "human_outcome": "R8:caught_bluff_vs_qwen35_9b_lora_sft_shot_5/6",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 7,
+      "saved_at": "2026-11-29T14:16:21.736863+00:00",
+      "game_id": "ui_9764d3a7322747f0b1147c5f48fe9e96",
+      "seat_agent_names": [
+        "human_player",
+        "qwen35_9b_lora_rl_v2",
+        "qwen35_9b_lora_sft",
+        "qwen35_9b_lora_rl"
+      ],
+      "human_seat": 0,
+      "human_won": false,
+      "winner_seat": 3,
+      "winner_agent": "qwen35_9b_lora_rl",
+      "total_rounds": 14,
+      "total_steps": 64,
+      "human_outcome": "R8:caught_bluff_vs_qwen35_9b_lora_sft_shot_5/6",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 8,
+      "saved_at": "2026-11-29T14:18:26.438403+00:00",
+      "game_id": "ui_08f286a0179e4b42a7dfaa9536fca266",
+      "seat_agent_names": [
+        "qwen35_9b_lora_sft",
+        "human_player",
+        "qwen35_9b_lora_rl",
+        "qwen35_9b_lora_rl_v2"
+      ],
+      "human_seat": 1,
+      "human_won": true,
+      "winner_seat": 1,
+      "winner_agent": "human_player",
+      "total_rounds": 6,
+      "total_steps": 39,
+      "human_outcome": "won",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 9,
+      "saved_at": "2026-11-29T14:22:02.763722+00:00",
+      "game_id": "ui_9824b6c99e0049dd86c09f78dc223246",
+      "seat_agent_names": [
+        "qwen35_9b_lora_rl",
+        "human_player",
+        "qwen35_9b_lora_rl_v2",
+        "qwen35_9b_lora_sft"
+      ],
+      "human_seat": 1,
+      "human_won": true,
+      "winner_seat": 1,
+      "winner_agent": "human_player",
+      "total_rounds": 7,
+      "total_steps": 46,
+      "human_outcome": "won",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 10,
+      "saved_at": "2026-11-29T14:23:59.210374+00:00",
+      "game_id": "ui_491f1539a9c24f67a7c0b1c52ecbd54b",
+      "seat_agent_names": [
+        "qwen35_9b_lora_rl_v2",
+        "qwen35_9b_lora_sft",
+        "human_player",
+        "qwen35_9b_lora_rl"
+      ],
+      "human_seat": 2,
+      "human_won": true,
+      "winner_seat": 2,
+      "winner_agent": "human_player",
+      "total_rounds": 14,
+      "total_steps": 88,
+      "human_outcome": "won",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 11,
+      "saved_at": "2026-11-29T14:31:05.172818+00:00",
+      "game_id": "ui_7342cee82ef04d96bba298657afffe5c",
+      "seat_agent_names": [
+        "qwen35_9b_lora_sft",
+        "qwen35_9b_lora_rl",
+        "honest_conservative",
+        "qwen35_9b_lora_rl_v2"
+      ],
+      "human_seat": null,
+      "human_won": null,
+      "winner_seat": 3,
+      "winner_agent": "qwen35_9b_lora_rl_v2",
+      "total_rounds": 14,
+      "total_steps": 65,
+      "human_outcome": "spectate",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 12,
+      "saved_at": "2026-11-29T14:36:12.633801+00:00",
+      "game_id": "ui_bc23b21c0cba44e1956319bb9e26e0ab",
+      "seat_agent_names": [
+        "qwen35_9b_lora_sft",
+        "qwen35_9b_lora_rl_v2",
+        "human_player",
+        "qwen35_9b_lora_rl"
+      ],
+      "human_seat": 2,
+      "human_won": false,
+      "winner_seat": 1,
+      "winner_agent": "qwen35_9b_lora_rl_v2",
+      "total_rounds": 17,
+      "total_steps": 108,
+      "human_outcome": "R17:vol_chal_miss_vs_qwen35_9b_lora_rl_v2_shot_5/6",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 13,
+      "saved_at": "2026-11-29T14:43:08.046605+00:00",
+      "game_id": "ui_cc79b86ffa944b1e99da089b489201e0",
+      "seat_agent_names": [
+        "qwen35_9b_lora_rl",
+        "qwen35_9b_lora_sft",
+        "human_player",
+        "qwen35_9b_lora_rl_v2"
+      ],
+      "human_seat": 2,
+      "human_won": true,
+      "winner_seat": 2,
+      "winner_agent": "human_player",
+      "total_rounds": 11,
+      "total_steps": 70,
+      "human_outcome": "won",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 14,
+      "saved_at": "2026-11-29T14:46:26.041428+00:00",
+      "game_id": "ui_2efc473840b5490da78350e2a57b4c45",
+      "seat_agent_names": [
+        "qwen35_9b_lora_rl_v2",
+        "qwen35_9b_lora_rl",
+        "human_player",
+        "qwen35_9b_lora_sft"
+      ],
+      "human_seat": 2,
+      "human_won": false,
+      "winner_seat": 0,
+      "winner_agent": "qwen35_9b_lora_rl_v2",
+      "total_rounds": 12,
+      "total_steps": 81,
+      "human_outcome": "R10:caught_bluff_vs_qwen35_9b_lora_sft_shot_2/6",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 15,
+      "saved_at": "2026-11-29T14:47:51.182639+00:00",
+      "game_id": "ui_4fc231fa638c4554b24422d39582cf2b",
+      "seat_agent_names": [
+        "qwen35_9b_lora_rl",
+        "qwen35_9b_lora_sft",
+        "honest_conservative",
+        "qwen35_9b_lora_rl_v2"
+      ],
+      "human_seat": null,
+      "human_won": null,
+      "winner_seat": 1,
+      "winner_agent": "qwen35_9b_lora_sft",
+      "total_rounds": 15,
+      "total_steps": 88,
+      "human_outcome": "spectate",
+      "replay_deterministic_verified": true
+    }
+  ]
+}
