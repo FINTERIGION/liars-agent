@@ -70,7 +70,8 @@ class LLMAgent(BaseAgent):
                  seed: int = 42, api_base_url: str | None = None, api_key: str | None = None,
                  temperature: float = 0.35, *, backend: Any = None,
                  max_new_tokens: int = 256, top_p: float = 0.9,
-                 method_version: str | None = None) -> None:
+                 method_version: str | None = None,
+                 include_belief_in_select: bool = True) -> None:
         if mode not in ("zero_shot", "lora_sft", "lora_rs_improved", "lora_rl", "lora_rl_v2", "remote_api"):
             raise ValueError(f"Unknown model mode: {mode}")
         if api_base_url is not None:
@@ -83,6 +84,7 @@ class LLMAgent(BaseAgent):
         self.temperature = temperature
         self.top_p = top_p
         self.max_new_tokens = max_new_tokens
+        self.include_belief_in_select = bool(include_belief_in_select)
         self.adapter_metadata: dict[str, Any] = {}
         self.checkpoint: str | None = None
         self.method_version: str = method_version or "v2"
@@ -198,4 +200,4 @@ class LLMAgent(BaseAgent):
                 for index, result in enumerate(results)]
 
     def select_action(self, obs: PlayerObservation) -> tuple[CandidateAction, AgentDecisionRecord]:
-        return self.sample_candidates(obs, num_samples=1)[0]
+        return self.sample_candidates(obs, num_samples=1, include_belief=self.include_belief_in_select)[0]

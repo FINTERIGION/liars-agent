@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import random
 import secrets
+import threading
 from typing import Any, Callable
 from uuid import uuid4
 
@@ -76,29 +77,52 @@ def build_agent_by_spec(spec: str, seed: int = 42) -> BaseAgent:
     return create_rule_agent(spec, name=spec, seed=seed)
 
 
-def configured_agent_factory(config: dict[str, Any]) -> AgentFactory:
+def configured_agent_factory(config: dict[str, Any], *, prewarm: bool = False) -> AgentFactory:
     """Share a model service while keeping each player's game state separate."""
     method_version = require_supported_contract(config, "UI model config")
     backend = None
+    backend_lock = threading.Lock()
     sampling = config.get("sampling", {})
     if sampling.get("fallback_strategy", "card_counter_safe") != "card_counter_safe":
         raise ValueError("The supported model fallback is card_counter_safe.")
 
-    def factory(spec: str, seed: int) -> BaseAgent:
+    def _get_backend():
         nonlocal backend
+        with backend_lock:
+            if backend is None:
+                from liars_agent.training.tinker_backend import TinkerBackend
+                backend = TinkerBackend(
+                    base_model=config["base_model"],
+                    budget_path=config["budget_path"],
+                    budget_limit_usd=config["budget_limit_usd"],
+                )
+            return backend
+
+    if prewarm and config.get("base_model"):
+        def _warm():
+            try:
+                b = _get_backend()
+                _ = b.tokenizer
+                b.preflight()
+                for key in ("rl_adapter", "rl_v2_adapter", "sft_adapter", "rs_adapter"):
+                    path_val = config.get(key)
+                    if path_val and Path(path_val).exists():
+                        meta = json.loads(Path(path_val).read_text(encoding="utf-8"))
+                        sp = meta.get("sampler_path")
+                        if isinstance(sp, str) and sp.startswith("tinker://"):
+                            b.sampling_client(sp)
+            except Exception:
+                pass
+        threading.Thread(target=_warm, daemon=True).start()
+
+    def factory(spec: str, seed: int) -> BaseAgent:
         if spec == "small_classifier":
             return SmallClassifierBot.load_weights(config["classifier_weights"], method_version=method_version)
         if spec not in MODEL_MODES:
             return build_agent_by_spec(spec, seed)
         from liars_agent.agents.llm_agent import LLMAgent
-        from liars_agent.training.tinker_backend import TinkerBackend
 
-        if backend is None:
-            backend = TinkerBackend(
-                base_model=config["base_model"],
-                budget_path=config["budget_path"],
-                budget_limit_usd=config["budget_limit_usd"],
-            )
+        active_backend = _get_backend()
         adapter = None
         if spec.endswith("lora_sft"):
             adapter = config["sft_adapter"]
@@ -110,7 +134,7 @@ def configured_agent_factory(config: dict[str, Any]) -> AgentFactory:
             adapter = config["rl_adapter"]
         return LLMAgent(
             name=spec, mode=MODEL_MODES[spec], model_version=config["base_model"],
-            backend=backend, adapter_path=adapter, seed=seed,
+            backend=active_backend, adapter_path=adapter, seed=seed,
             temperature=sampling.get("temperature", 0.2),
             top_p=sampling.get("top_p", 0.9),
             max_new_tokens=sampling.get("max_new_tokens", 256),
@@ -225,6 +249,9 @@ class InteractiveSessionManager:
         seat2_spec: str = "aggressive_bluffer",
         seat3_spec: str = "card_counter",
         game_seed: int | None = None,
+        *,
+        auto_advance: bool = True,
+        include_belief: bool = True,
     ) -> dict[str, Any]:
         """Create an unpredictable game by default; an explicit seed is debugging only."""
         specs = [seat0_spec, seat1_spec, seat2_spec, seat3_spec]
@@ -235,13 +262,17 @@ class InteractiveSessionManager:
         environment_seed = secrets.randbits(128) if game_seed is None else game_seed
         agents = [self.agent_factory(spec, secrets.randbits(64) if game_seed is None else game_seed + idx)
                   for idx, spec in enumerate(specs)]
+        for agent in agents:
+            if hasattr(agent, "include_belief_in_select"):
+                agent.include_belief_in_select = bool(include_belief)
         self.engine = LiarsBarEngine(game_id=f"ui_{uuid4().hex}", game_seed=environment_seed)
         self.human_seat = human_seats[0] if human_seats else None
         self.agents = agents
         self.latest_replay = None
         self.ai_error = None
         self.last_log_error = None
-        self._advance_ai_turns_until_human_or_end()
+        if auto_advance:
+            self._advance_ai_turns_until_human_or_end()
         return self.get_current_view()
 
     def _persist_completed_game_if_needed(self) -> None:
@@ -276,26 +307,51 @@ class InteractiveSessionManager:
         except Exception as exc:
             self.last_log_error = f"{type(exc).__name__}: {exc}"
 
+    def needs_ai_turn(self) -> bool:
+        if self.engine is None or self.engine.is_game_over() or self.ai_error:
+            return False
+        turn = self.engine.current_turn_seat
+        return self.human_seat is None or turn != self.human_seat
+
+    def _finalize_if_over(self) -> None:
+        if self.engine is not None and self.engine.is_game_over():
+            if self.latest_replay is None:
+                self.latest_replay = GameReplayBundle.from_engine(
+                    self.engine, seat_agent_names=[a.name for a in self.agents]
+                )
+            self._persist_completed_game_if_needed()
+
+    def step_one_ai_turn(self, *, include_belief: bool | None = None) -> bool:
+        """Advance exactly one AI decision step so the UI can stream updates turn-by-turn."""
+        assert self.engine is not None
+        self.ai_error = None
+        if self.engine.is_game_over():
+            self._finalize_if_over()
+            return False
+        turn = self.engine.current_turn_seat
+        if self.human_seat is not None and turn == self.human_seat:
+            return False
+        agent = self.agents[turn]
+        if include_belief is not None and hasattr(agent, "include_belief_in_select"):
+            agent.include_belief_in_select = bool(include_belief)
+        obs = self.engine.get_observation(turn)
+        try:
+            act, rec = agent.select_action(obs)
+        except Exception as exc:
+            # Retain the exact pending turn and every completed step for retry.
+            self.ai_error = f"Seat {turn}: {type(exc).__name__}: {exc}"
+            return False
+        self.engine.step(act, rec)
+        self._finalize_if_over()
+        return self.needs_ai_turn()
+
     def _advance_ai_turns_until_human_or_end(self) -> None:
         assert self.engine is not None
         self.ai_error = None
-        while not self.engine.is_game_over():
-            turn = self.engine.current_turn_seat
-            if self.human_seat is not None and turn == self.human_seat:
+        while self.needs_ai_turn():
+            if not self.step_one_ai_turn():
                 break
-            obs = self.engine.get_observation(turn)
-            try:
-                act, rec = self.agents[turn].select_action(obs)
-            except Exception as exc:
-                # Retain the exact pending turn and every completed step for retry.
-                self.ai_error = f"Seat {turn}: {type(exc).__name__}: {exc}"
-                return
-            self.engine.step(act, rec)
-        if self.engine.is_game_over():
-            self.latest_replay = GameReplayBundle.from_engine(
-                self.engine, seat_agent_names=[a.name for a in self.agents]
-            )
-            self._persist_completed_game_if_needed()
+        self._finalize_if_over()
 
     def resume_ai_turns(self) -> dict[str, Any]:
         if self.engine is None or self.engine.is_game_over():
@@ -305,7 +361,7 @@ class InteractiveSessionManager:
         self._advance_ai_turns_until_human_or_end()
         return self.get_current_view()
 
-    def submit_human_action(self, action_id: str) -> dict[str, Any]:
+    def submit_human_action(self, action_id: str, *, auto_advance: bool = True) -> dict[str, Any]:
         if self.engine is None or self.engine.is_game_over():
             raise ValueError("Game is not active.")
         if self.human_seat is None or self.engine.current_turn_seat != self.human_seat:
@@ -318,7 +374,10 @@ class InteractiveSessionManager:
             rationale=describe_action(obs, action), rationale_source="action_description",
             belief_source="not_requested", opponent_profile=public_opponent_profile(obs),
         ))
-        self._advance_ai_turns_until_human_or_end()
+        if auto_advance:
+            self._advance_ai_turns_until_human_or_end()
+        else:
+            self._finalize_if_over()
         return self.get_current_view()
 
     def get_current_view(self) -> dict[str, Any]:
@@ -468,7 +527,8 @@ def render_table_html(view: dict[str, Any]) -> str:
     elif human_seat is not None and turn_seat == human_seat:
         banner_bg, banner_text = "#1d4ed8", f"👉 轮到你行动（Seat {human_seat}）！请在下方选择出牌或质疑。"
     else:
-        banner_bg, banner_text = "#334155", f"⏳ 等待 Seat {turn_seat} 行动…"
+        turn_label = _agent_label(seat_agents[turn_seat]) if turn_seat is not None and turn_seat < len(seat_agents) else f"Seat {turn_seat}"
+        banner_bg, banner_text = "#334155", f"⏳ Seat {turn_seat}（{html.escape(turn_label)}）思考中…"
 
     # Seat cards
     seat_cards_html = []
@@ -660,12 +720,12 @@ def render_replay_markdown(step_data: dict[str, Any]) -> str:
     )
 
 
-def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path | None = None):
+def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path | None = None, *, prewarm: bool = False):
     """Construct the UI without starting a server (also used by UI tests)."""
     import gradio as gr
 
     config = dict(model_config or {})
-    agent_factory = configured_agent_factory(config) if config else build_agent_by_spec
+    agent_factory = configured_agent_factory(config, prewarm=prewarm) if config else build_agent_by_spec
     ai_choices = list(RULE_CHOICES)
     if config.get("classifier_weights"):
         ai_choices.append("small_classifier")
@@ -705,9 +765,10 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
             s3 = gr.Dropdown(all_seat_choices, value=default_s3, label="Seat 3")
             start_btn = gr.Button("🎮 开始新对局", variant="primary")
         with gr.Row():
-            preset_mixed_btn = gr.Button("预设：综合体验桌 (SFT+RS+记牌)", size="sm")
-            preset_hard_btn = gr.Button("预设：纯强模型高压桌 (2×SFT+RS)", size="sm")
+            preset_mixed_btn = gr.Button("预设：综合体验桌 (RL+SFT+记牌)", size="sm")
+            preset_hard_btn = gr.Button("预设：纯强模型高压桌 (RL+RLv2+SFT)", size="sm")
             preset_rule_btn = gr.Button("预设：规则基线对照桌", size="sm")
+            fast_mode_cb = gr.Checkbox(value=True, label="⚡ 极速模式（跳过每步独立信念打分，AI 回合提速约 3 倍）")
             random_seat_cb = gr.Checkbox(value=False, label="开局随机分配 4 个座位（消除 Seat 0 先手偏差）")
             debug_seed = gr.Checkbox(value=False, label="调试：固定环境种子")
             seed_in = gr.Number(value=2026, label="调试种子", precision=0, interactive=False)
@@ -736,12 +797,11 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
         with gr.Accordion("🔧 原始玩家观测 JSON（调试视图）", open=False):
             state_out = gr.JSON(label="当前玩家视图 / 结局")
 
-        def render(session: InteractiveSessionManager):
+        def render(session: InteractiveSessionManager, *, reset_replay: bool = False):
             view = session.get_current_view()
             choices = session.human_action_choices()
             finished = session.engine is not None and session.engine.is_game_over()
             total_steps = len(session.engine.step_truth_logs) if session.engine else 0
-            first_replay = session.inspect_replay_step(0)
             status_parts = []
             if session.ai_error:
                 status_parts.append(f"⚠️ AI 回合暂停：{session.ai_error}。已完成步骤保留，可点击「继续 AI 回合」。")
@@ -749,23 +809,51 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
                 status_parts.append(f"⚠️ 日志写入失败：{session.last_log_error}")
             elif finished and session.log_path is not None:
                 status_parts.append(f"💾 本局回放已自动保存至 `{session.log_path}`。")
+
+            # Avoid heavy JSON serialization and disk log re-reads on every mid-game tick.
+            if finished:
+                first_replay = session.inspect_replay_step(0)
+                slider_upd = gr.Slider(minimum=0, maximum=max(1, total_steps - 1), value=0, interactive=True)
+                inspect_upd = gr.Button(interactive=True)
+                replay_md_upd = render_replay_markdown(first_replay)
+                replay_out_upd = first_replay
+                profile_upd = session.get_session_profiles()
+                log_summary_upd = summarize_human_game_logs(log_path)
+                state_upd = view
+            elif reset_replay:
+                slider_upd = gr.Slider(minimum=0, maximum=1, value=0, interactive=False)
+                inspect_upd = gr.Button(interactive=False)
+                replay_md_upd = "*对局结束后开放完整决策复盘。*"
+                replay_out_upd = None
+                profile_upd = {}
+                log_summary_upd = gr.skip()
+                state_upd = gr.skip()
+            else:
+                slider_upd = gr.skip()
+                inspect_upd = gr.skip()
+                replay_md_upd = gr.skip()
+                replay_out_upd = gr.skip()
+                profile_upd = gr.skip()
+                log_summary_upd = gr.skip()
+                state_upd = gr.skip()
+
             return (
                 session,
                 render_table_html(view),
-                view,
+                state_upd,
                 gr.Radio(choices=choices, value=choices[0][1] if choices else None, interactive=bool(choices)),
                 gr.Button(interactive=bool(choices)),
                 gr.Button(interactive=bool(session.ai_error)),
                 "\n\n".join(status_parts),
-                gr.Slider(minimum=0, maximum=max(1, total_steps - 1), value=0, interactive=finished),
-                gr.Button(interactive=finished),
-                render_replay_markdown(first_replay),
-                first_replay,
-                session.get_session_profiles(),
-                summarize_human_game_logs(log_path),
+                slider_upd,
+                inspect_upd,
+                replay_md_upd,
+                replay_out_upd,
+                profile_upd,
+                log_summary_upd,
             )
 
-        def on_start(a0, a1, a2, a3, randomize_seats, use_debug_seed, seed):
+        def on_start(a0, a1, a2, a3, fast_mode, randomize_seats, use_debug_seed, seed):
             specs = [a0, a1, a2, a3]
             if randomize_seats:
                 rng = random.Random(int(seed)) if use_debug_seed else random.SystemRandom()
@@ -775,28 +863,40 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
                 session.start_game(
                     specs[0], specs[1], specs[2], specs[3],
                     int(seed) if use_debug_seed else None,
+                    auto_advance=False,
+                    include_belief=not bool(fast_mode),
                 )
             except ValueError as exc:
                 raise gr.Error(str(exc)) from exc
-            return render(session)
+            yield render(session, reset_replay=True)
+            while session.needs_ai_turn():
+                session.step_one_ai_turn(include_belief=not bool(fast_mode))
+                yield render(session)
 
-        def on_action(session, action_id):
+        def on_action(session, action_id, fast_mode):
             if session is None:
                 raise gr.Error("请先开始对局。")
             try:
-                session.submit_human_action(action_id)
+                session.submit_human_action(action_id, auto_advance=False)
             except ValueError as exc:
                 raise gr.Error(str(exc)) from exc
-            return render(session)
+            yield render(session)
+            while session.needs_ai_turn():
+                session.step_one_ai_turn(include_belief=not bool(fast_mode))
+                yield render(session)
 
-        def on_resume(session):
+        def on_resume(session, fast_mode):
             if session is None:
                 raise gr.Error("请先开始对局。")
-            try:
-                session.resume_ai_turns()
-            except ValueError as exc:
-                raise gr.Error(str(exc)) from exc
-            return render(session)
+            if session.engine is None or session.engine.is_game_over():
+                raise gr.Error("当前没有进行中的对局。")
+            if session.human_seat is not None and session.engine.current_turn_seat == session.human_seat:
+                raise gr.Error("当前已轮到真人行动。")
+            session.ai_error = None
+            yield render(session)
+            while session.needs_ai_turn():
+                session.step_one_ai_turn(include_belief=not bool(fast_mode))
+                yield render(session)
 
         def on_inspect(session, index):
             data = session.inspect_replay_step(int(index)) if session else {"status": "idle"}
@@ -834,10 +934,10 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
             ai_status, step_slider, inspect_btn, replay_md, replay_out, profile_out, log_summary_md,
         ]
         start_btn.click(
-            on_start, [s0, s1, s2, s3, random_seat_cb, debug_seed, seed_in], outputs, api_name="start_game"
+            on_start, [s0, s1, s2, s3, fast_mode_cb, random_seat_cb, debug_seed, seed_in], outputs, api_name="start_game"
         )
-        action_btn.click(on_action, [session_state, action_in], outputs, api_name="submit_action")
-        resume_btn.click(on_resume, [session_state], outputs, api_name="resume_ai")
+        action_btn.click(on_action, [session_state, action_in, fast_mode_cb], outputs, api_name="submit_action")
+        resume_btn.click(on_resume, [session_state, fast_mode_cb], outputs, api_name="resume_ai")
         debug_seed.change(lambda enabled: gr.Number(interactive=enabled), debug_seed, seed_in, api_name=False)
         inspect_btn.click(on_inspect, [session_state, step_slider], [replay_md, replay_out], api_name="inspect_replay")
         step_slider.release(on_inspect, [session_state, step_slider], [replay_md, replay_out], api_name=False)
@@ -877,12 +977,14 @@ def launch_ui(
     auth: tuple[str, str] | list[tuple[str, str]] | None = None,
     auth_message: str | None = None,
 ) -> None:
-    create_ui(model_config, log_path=log_path).launch(
+    demo = create_ui(model_config, log_path=log_path, prewarm=True)
+    demo.queue(default_concurrency_limit=8).launch(
         server_name=host,
         server_port=port,
         share=share,
         auth=auth,
         auth_message=auth_message,
+        ssr_mode=False,
     )
 
 

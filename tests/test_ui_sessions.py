@@ -208,6 +208,18 @@ class SessionTests(unittest.TestCase):
             self.assertEqual(agent.call_args.kwargs["mode"], "lora_rl_v2")
             self.assertEqual(agent.call_args.kwargs["adapter_path"], "/tmp/rl_v2.json")
 
+    def test_step_one_ai_turn_streaming_matches_sync_play(self):
+        s_sync = InteractiveSessionManager()
+        s_stream = InteractiveSessionManager()
+        s_sync.start_game(seat0_spec="card_counter", seat1_spec="human", game_seed=42)
+        s_stream.start_game(seat0_spec="card_counter", seat1_spec="human", game_seed=42, auto_advance=False)
+        steps = 0
+        while s_stream.needs_ai_turn():
+            s_stream.step_one_ai_turn()
+            steps += 1
+        self.assertGreaterEqual(steps, 0)
+        self.assertEqual(s_stream.get_current_view()["observation"], s_sync.get_current_view()["observation"])
+
 
 if __name__ == "__main__":
     unittest.main()
