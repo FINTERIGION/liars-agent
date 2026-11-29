@@ -14,6 +14,7 @@ from liars_agent.ui.app import (
     configured_agent_factory,
     create_ui,
     load_human_game_logs,
+    parse_auth_credentials,
     render_replay_markdown,
     render_table_html,
     summarize_human_game_logs,
@@ -178,6 +179,34 @@ class SessionTests(unittest.TestCase):
             summary = summarize_human_game_logs(log_file)
             self.assertIn("真人胜率", summary)
             self.assertIn("Seat 1", summary)
+
+    def test_parse_auth_credentials_and_rl_adapter_mapping(self):
+        self.assertIsNone(parse_auth_credentials(None))
+        self.assertIsNone(parse_auth_credentials("   "))
+        self.assertEqual(parse_auth_credentials("alice:sec:ret"), [("alice", "sec:ret")])
+        self.assertEqual(parse_auth_credentials("u1:p1, u2:p2"), [("u1", "p1"), ("u2", "p2")])
+        with self.assertRaises(ValueError):
+            parse_auth_credentials("no_colon")
+        with self.assertRaises(ValueError):
+            parse_auth_credentials("user:")
+        config = {
+            "contract": current_contract("adaptive_v4"),
+            "base_model": "Qwen/Qwen3.5-9B",
+            "budget_path": "/tmp/ui-test-budget.json",
+            "budget_limit_usd": 10,
+            "sft_adapter": "/tmp/sft.json",
+            "rl_adapter": "/tmp/rl.json",
+            "rl_v2_adapter": "/tmp/rl_v2.json",
+            "sampling": {"temperature": 0.2, "top_p": 0.9, "max_new_tokens": 256, "fallback_strategy": "card_counter_safe"},
+        }
+        with patch("liars_agent.training.tinker_backend.TinkerBackend"), patch("liars_agent.agents.llm_agent.LLMAgent") as agent:
+            factory = configured_agent_factory(config)
+            factory("qwen35_9b_lora_rl", 1)
+            self.assertEqual(agent.call_args.kwargs["mode"], "lora_rl")
+            self.assertEqual(agent.call_args.kwargs["adapter_path"], "/tmp/rl.json")
+            factory("qwen35_9b_lora_rl_v2", 2)
+            self.assertEqual(agent.call_args.kwargs["mode"], "lora_rl_v2")
+            self.assertEqual(agent.call_args.kwargs["adapter_path"], "/tmp/rl_v2.json")
 
 
 if __name__ == "__main__":

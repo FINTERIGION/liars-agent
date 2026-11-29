@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import fcntl
 import html
 import json
+import os
 from pathlib import Path
 import random
 import secrets
@@ -846,13 +847,43 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
     return demo
 
 
+def parse_auth_credentials(raw: str | None) -> list[tuple[str, str]] | None:
+    """Parse `user:pass` (or comma-separated `u1:p1,u2:p2`) for Gradio basic auth."""
+    if raw is None or not raw.strip():
+        return None
+    pairs: list[tuple[str, str]] = []
+    for entry in raw.split(","):
+        item = entry.strip()
+        if not item:
+            continue
+        if ":" not in item:
+            raise ValueError("Invalid --auth format; expected `username:password`.")
+        user, password = item.split(":", 1)
+        if not user.strip() or not password:
+            raise ValueError("Auth username and password must both be non-empty.")
+        pairs.append((user.strip(), password))
+    if not pairs:
+        raise ValueError("No valid `username:password` credentials found.")
+    return pairs
+
+
 def launch_ui(
     host: str = "127.0.0.1",
     port: int = 7860,
     model_config: dict[str, Any] | None = None,
     log_path: str | Path | None = DEFAULT_HUMAN_LOG_PATH,
+    *,
+    share: bool = False,
+    auth: tuple[str, str] | list[tuple[str, str]] | None = None,
+    auth_message: str | None = None,
 ) -> None:
-    create_ui(model_config, log_path=log_path).launch(server_name=host, server_port=port)
+    create_ui(model_config, log_path=log_path).launch(
+        server_name=host,
+        server_port=port,
+        share=share,
+        auth=auth,
+        auth_message=auth_message,
+    )
 
 
 if __name__ == "__main__":
@@ -867,14 +898,36 @@ if __name__ == "__main__":
         help="JSONL file to auto-save completed human/UI games",
     )
     parser.add_argument("--no-log", action="store_true", help="Disable automatic game log saving")
+    parser.add_argument("--share", action="store_true", help="Expose a temporary public Gradio share link")
+    parser.add_argument(
+        "--auth",
+        default=None,
+        help="Basic auth credentials `user:pass` (or comma-separated pairs); defaults to LIARS_UI_AUTH env var",
+    )
+    parser.add_argument(
+        "--auth-message",
+        default="请输入体验账号与密码登录 骗子酒馆 AI 对局工作台。",
+        help="Login prompt shown when --auth is enabled",
+    )
+    parser.add_argument(
+        "--allow-anonymous-share",
+        action="store_true",
+        help="Explicitly allow --share without --auth (not recommended when a paid API is attached)",
+    )
     args = parser.parse_args()
     config = None
     if args.model_config:
         import yaml
         config = yaml.safe_load(args.model_config.read_text(encoding="utf-8"))
+    auth_pairs = parse_auth_credentials(args.auth if args.auth is not None else os.environ.get("LIARS_UI_AUTH"))
+    if args.share and not auth_pairs and not args.allow_anonymous_share:
+        parser.error("--share requires --auth user:pass (or LIARS_UI_AUTH) unless --allow-anonymous-share is set.")
     launch_ui(
         host=args.host,
         port=args.port,
         model_config=config,
         log_path=None if args.no_log else args.log_path,
+        share=args.share,
+        auth=auth_pairs,
+        auth_message=args.auth_message if auth_pairs else None,
     )
