@@ -26,9 +26,10 @@ def _logsumexp(values: list[float]) -> float:
 
 
 def candidate_completion(row: dict[str, Any], action_id: str) -> str:
-    """Preserve answer formatting so canonical token NLL needs no extra forward."""
+    """Preserve answer formatting (including any leading fields such as p_bluff) while substituting chosen_action_id."""
     canonical = row["completion"]
-    start = canonical.index(":") + 1
+    key_pos = canonical.index('"chosen_action_id"')
+    start = canonical.index(":", key_pos + len('"chosen_action_id"')) + 1
     while canonical[start].isspace():
         start += 1
     current_id, length = json.JSONDecoder().raw_decode(canonical[start:])

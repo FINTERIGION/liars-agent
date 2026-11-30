@@ -152,11 +152,22 @@ class LLMAgent(BaseAgent):
         try:
             if result.stop_reason != "stop":
                 raise ValueError("Model output reached its token limit.")
-            parsed = validate_action_decision(obs, result.text)
+            parsed = validate_action_decision(obs, result.text, method_version=self.method_version)
         except ValueError as exc:
             reason = str(exc)
-        source = "model" if belief is not None else ("not_applicable" if obs.last_claim is None else "not_requested")
-        common = dict(belief_bluff_prob=None if belief is None else belief.probability,
+        inline_belief = None
+        if not reason and parsed is not None and "p_bluff" in parsed and obs.last_claim is not None:
+            inline_belief = parsed["p_bluff"]
+        if belief is not None:
+            belief_prob = belief.probability
+            source = "model"
+        elif inline_belief is not None:
+            belief_prob = float(inline_belief)
+            source = "model_inline"
+        else:
+            belief_prob = None
+            source = "not_applicable" if obs.last_claim is None else "not_requested"
+        common = dict(belief_bluff_prob=belief_prob,
             belief_source=source, opponent_profile=public_opponent_profile(obs),
             rationale_source="deterministic_action_summary", raw_output=result.text,
             latency_ms=result.latency_ms + (belief.latency_ms if belief is not None and include_belief_usage else 0),

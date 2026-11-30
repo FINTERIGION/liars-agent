@@ -19,10 +19,12 @@ from liars_agent.training.adaptive_opponents import (
     ARCHETYPE_BY_ID,
     ParameterizedArchetypeBot,
     V4_TRAIN_ARCHETYPES,
+    V5_TRAIN_ARCHETYPES,
 )
 from liars_agent.training.adaptive_teacher import (
     CalibratedPosteriorBelief,
     PosteriorAdaptiveBot,
+    PosteriorAdaptiveBotV5,
 )
 from liars_agent.benchmark.probes import DEFAULT_CALIBRATED_POSTERIOR_PATH
 
@@ -69,6 +71,7 @@ def list_supported_local_models() -> list[str]:
     names = set(RULE_BOT_ALIASES) | set(ARCHETYPE_BY_ID.keys()) | {
         "small_classifier",
         "posterior_adaptive",
+        "posterior_adaptive_v5",
     }
     return sorted(names)
 
@@ -107,6 +110,28 @@ def build_local_agent_factory(
         return lambda seed: PosteriorAdaptiveBot(
             name="posterior_adaptive",
             archetypes=V4_TRAIN_ARCHETYPES,
+            seed=seed,
+            recency_decay=eff_decay,
+            belief_fn=belief_fn,
+            mix_play_style=True,
+        )
+
+    if key == "posterior_adaptive_v5":
+        c_path = Path(calibrated_posterior_path) if calibrated_posterior_path is not None else None
+        belief_fn = None
+        eff_decay = posterior_recency_decay
+        archetypes = V5_TRAIN_ARCHETYPES
+        if c_path is not None and c_path.exists():
+            try:
+                cal = CalibratedPosteriorBelief.load(c_path, method_version="adaptive_v5")
+                belief_fn = cal.predict
+                eff_decay = cal.recency_decay
+                archetypes = cal.archetypes
+            except ValueError:
+                pass
+        return lambda seed: PosteriorAdaptiveBotV5(
+            name="posterior_adaptive_v5",
+            archetypes=archetypes,
             seed=seed,
             recency_decay=eff_decay,
             belief_fn=belief_fn,

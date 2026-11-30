@@ -5,7 +5,9 @@ import json
 import math
 
 from liars_agent.agents.prompt_builder import validate_action_decision
+from liars_agent.contracts import detect_method_version
 from liars_agent.engine.observation import PlayerObservation
+from liars_agent.training.action_validation import candidate_completion
 ACTION_SUPERVISION_VERSION = "empirical_all_answers_weighted_actions_v3"
 DEFAULT_ACTION_SUPERVISION_POLICY = {
     "version": ACTION_SUPERVISION_VERSION,
@@ -36,6 +38,16 @@ def normalize_action_policy(policy: dict | None = None) -> dict:
     return result
 
 
+def _sample_method_version(sample: dict) -> str | None:
+    contract = sample.get("contract")
+    if isinstance(contract, dict):
+        try:
+            return detect_method_version(contract)
+        except ValueError:
+            return None
+    return None
+
+
 def make_action_supervision(sample: dict, candidate_values: dict[str, float] | None,
                             policy: dict | None = None, *, source="recorded_teacher_scores") -> dict:
     """Describe empirical maxima; a small positive gap never adds extra targets."""
@@ -43,7 +55,9 @@ def make_action_supervision(sample: dict, candidate_values: dict[str, float] | N
     if sample.get("task") != "action":
         raise ValueError("Action supervision cannot be attached to a belief sample.")
     obs = PlayerObservation.from_dict(sample["observation"])
-    canonical = validate_action_decision(obs, sample["completion"])["chosen_action_id"]
+    canonical = validate_action_decision(
+        obs, sample["completion"], method_version=_sample_method_version(sample)
+    )["chosen_action_id"]
     legal_ids = {action.action_id for action in obs.legal_actions}
     gap = None
     if candidate_values is None:
@@ -96,7 +110,7 @@ def action_target_completions(sample: dict, policy: dict | None = None) -> list[
     Callers divide the effective state weight equally across this list; the
     action state's sampling frequency and optimizer schedule remain unchanged.
     """
-    return [json.dumps({"chosen_action_id": action_id}, ensure_ascii=False)
+    return [candidate_completion(sample, action_id)
             for action_id in resolve_action_supervision(sample, policy)["target_action_ids"]]
 
 

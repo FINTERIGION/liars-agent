@@ -47,6 +47,9 @@ class ArchetypeSpec:
     obs_p_voluntary_challenge: float = 0.25
     obs_p_bluff_given_single: float = 0.45
     obs_p_bluff_given_multi: float = 0.45
+    # Optional v5 hand-management behaviors (default False preserves v4 bit-for-bit)
+    prefer_pure_junk_bluff: bool = False
+    prioritize_truth_hand_clear: bool = False
 
 
 # 13 diverse, symmetric, non-suicidal training archetypes covering opposing count-tell directions,
@@ -290,7 +293,99 @@ ALL_V4_ARCHETYPES: tuple[ArchetypeSpec, ...] = (
     UNSEEN_MIRROR_SINGLE_BLUFFER,
     UNSEEN_MIRROR_MULTI_BLUFFER,
 )
-ARCHETYPE_BY_ID: dict[str, ArchetypeSpec] = {spec.archetype_id: spec for spec in ALL_V4_ARCHETYPES}
+
+# v5 additional training archetypes:
+# - junk_dumper_clearer / tempo_truth_clearer: abstract human-style junk-first multi-bluff + pure-truth hand-clearers
+# - neural_single_bluffer: models strong-LLM multi-truth / single-bluff profile to prevent AI-vs-AI belief inversion
+JUNK_DUMPER_CLEARER = ArchetypeSpec(
+    archetype_id="junk_dumper_clearer",
+    description="清废留真抢清牌型：有真牌时优先2~3张甩纯废牌，剩<=3张全真牌立即清牌逼强质，极少主动质疑",
+    single_bluff_when_has_truth=0.28,
+    multi_bluff_when_has_truth=0.66,
+    truth_multi_bias=0.62,
+    bluff_multi_bias=0.88,
+    challenge_threshold=0.72,
+    single_challenge_base=0.10,
+    multi_challenge_base=0.14,
+    high_risk_bluff_multiplier=0.72,
+    obs_p_multi_play=0.72,
+    obs_p_voluntary_challenge=0.12,
+    obs_p_bluff_given_single=0.38,
+    obs_p_bluff_given_multi=0.68,
+    prefer_pure_junk_bluff=True,
+    prioritize_truth_hand_clear=True,
+)
+
+TEMPO_TRUTH_CLEARER = ArchetypeSpec(
+    archetype_id="tempo_truth_clearer",
+    description="均衡清牌施压型：混合1张与2~3张纯废牌清垃圾，全真必清牌，且会抓高疑多张诈唬",
+    single_bluff_when_has_truth=0.22,
+    multi_bluff_when_has_truth=0.45,
+    truth_multi_bias=0.55,
+    bluff_multi_bias=0.72,
+    challenge_threshold=0.60,
+    single_challenge_base=0.22,
+    multi_challenge_base=0.42,
+    high_risk_bluff_multiplier=0.55,
+    obs_p_multi_play=0.60,
+    obs_p_voluntary_challenge=0.26,
+    obs_p_bluff_given_single=0.32,
+    obs_p_bluff_given_multi=0.48,
+    prefer_pure_junk_bluff=True,
+    prioritize_truth_hand_clear=True,
+)
+
+NEURAL_SINGLE_BLUFFER = ArchetypeSpec(
+    archetype_id="neural_single_bluffer",
+    description="强模型风格镜像型：2~3张几乎全真、1张中高频诈唬且稳健控节奏，修正AI互打信念反转",
+    single_bluff_when_has_truth=0.34,
+    multi_bluff_when_has_truth=0.02,
+    truth_multi_bias=0.52,
+    bluff_multi_bias=0.03,
+    challenge_threshold=0.64,
+    single_challenge_base=0.22,
+    multi_challenge_base=0.14,
+    high_risk_bluff_multiplier=0.75,
+    obs_p_multi_play=0.38,
+    obs_p_voluntary_challenge=0.20,
+    obs_p_bluff_given_single=0.44,
+    obs_p_bluff_given_multi=0.04,
+    prefer_pure_junk_bluff=True,
+    prioritize_truth_hand_clear=True,
+)
+
+UNSEEN_ADAPTIVE_CLEARER = ArchetypeSpec(
+    archetype_id="unseen_adaptive_clearer",
+    description="未见高压清牌探针：极高频2~3张纯废牌清垃圾 + 极低质疑率 + 全真必清牌强质终结",
+    single_bluff_when_has_truth=0.35,
+    multi_bluff_when_has_truth=0.74,
+    truth_multi_bias=0.68,
+    bluff_multi_bias=0.94,
+    challenge_threshold=0.76,
+    single_challenge_base=0.08,
+    multi_challenge_base=0.10,
+    high_risk_bluff_multiplier=0.80,
+    obs_p_multi_play=0.78,
+    obs_p_voluntary_challenge=0.09,
+    obs_p_bluff_given_single=0.42,
+    obs_p_bluff_given_multi=0.74,
+    prefer_pure_junk_bluff=True,
+    prioritize_truth_hand_clear=True,
+)
+
+V5_TRAIN_ARCHETYPES: tuple[ArchetypeSpec, ...] = (
+    *V4_TRAIN_ARCHETYPES,
+    JUNK_DUMPER_CLEARER,
+    TEMPO_TRUTH_CLEARER,
+    NEURAL_SINGLE_BLUFFER,
+)
+ALL_V5_ARCHETYPES: tuple[ArchetypeSpec, ...] = (
+    *V5_TRAIN_ARCHETYPES,
+    UNSEEN_MIRROR_SINGLE_BLUFFER,
+    UNSEEN_MIRROR_MULTI_BLUFFER,
+    UNSEEN_ADAPTIVE_CLEARER,
+)
+ARCHETYPE_BY_ID: dict[str, ArchetypeSpec] = {spec.archetype_id: spec for spec in ALL_V5_ARCHETYPES}
 
 
 def create_v4_opponent(class_name: str, name: str | None = None, seed: int = 42, **params: Any) -> BaseAgent:
@@ -365,9 +460,24 @@ class ParameterizedArchetypeBot(BaseAgent):
         p_single_bluff = min(0.98, max(0.0, self.spec.single_bluff_when_has_truth * mult))
         p_multi_bluff = min(0.98, max(0.0, self.spec.multi_bluff_when_has_truth * mult))
 
+        # When holding <=3 cards and ALL remaining cards are truth, clear the hand immediately
+        # to escape the round or force a 100% lethal challenge in 1v1!
+        if self.spec.prioritize_truth_hand_clear and truthful:
+            truth_clears = [a for a in truthful if len(a.cards) == len(obs.own_hand)]
+            if truth_clears:
+                chosen = truth_clears[0]
+                return chosen, self._record(obs, bluff_prob if obs.last_claim else None, chosen)
+
         truth_single = [a for a in truthful if len(a.cards) == 1]
         truth_multi = [a for a in truthful if len(a.cards) >= 2]
-        bluff_pool = non_suicidal_bluffs or all_bluffs
+        if self.spec.prefer_pure_junk_bluff:
+            non_suicidal_pure = [
+                a for a in pure_bluff
+                if not (len(a.cards) == len(obs.own_hand) and other_active <= 1)
+            ]
+            bluff_pool = non_suicidal_pure or non_suicidal_bluffs or all_bluffs
+        else:
+            bluff_pool = non_suicidal_bluffs or all_bluffs
         bluff_single = [a for a in bluff_pool if len(a.cards) == 1]
         bluff_multi = [a for a in bluff_pool if len(a.cards) >= 2]
 

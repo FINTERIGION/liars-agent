@@ -134,7 +134,9 @@ def evaluate_endgame_models(
             if not record.was_fallback:
                 if record.raw_output or hasattr(agent, "checkpoint"):
                     try:
-                        native_id = validate_action_decision(obs, record.raw_output)["chosen_action_id"]
+                        native_id = validate_action_decision(
+                            obs, record.raw_output, method_version=getattr(agent, "method_version", None)
+                        )["chosen_action_id"]
                     except ValueError as exc:
                         native_error = str(exc)
                 elif returned_legal:
@@ -142,8 +144,8 @@ def evaluate_endgame_models(
                     native_id = action.action_id
             native_legal = native_id in legal
             probability = None
-            if obs.last_claim is not None and record.belief_source in {"model", "classifier", "heuristic"}:
-                if not record.was_fallback or record.belief_source == "model":
+            if obs.last_claim is not None and record.belief_source in {"model", "model_inline", "classifier", "heuristic"}:
+                if not record.was_fallback or record.belief_source in {"model", "model_inline"}:
                     probability = record.belief_bluff_prob
             forced = len(obs.legal_actions) == 1 and obs.legal_actions[0].action_type == "CHALLENGE"
             predictions.append({

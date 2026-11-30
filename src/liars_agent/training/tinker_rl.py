@@ -40,6 +40,10 @@ class RLStepRecord:
     was_bluff_play: bool = False
     had_truth_card: bool = False
     caught_bluff_this_round: bool = False
+    inline_p_bluff: float | None = None
+    claim_count: int = 0
+    cleared_hand: bool = False
+    forced_trap_succeeded: bool = False
 
 
 @dataclass(frozen=True)
@@ -141,6 +145,9 @@ def compute_step_returns(
     gamma: float = 0.90,
     challenge_hit_bonus: float = 0.15,
     caught_bluff_penalty: float = -0.20,
+    truth_challenge_hit_bonus: float = 0.0,
+    low_belief_panic_miss_penalty: float = 0.0,
+    forced_trap_bonus: float = 0.0,
 ) -> list[float]:
     """Compute round-discounted per-decision returns combining win, survival, precision, and legality."""
     if not 0.0 < gamma <= 1.0:
@@ -157,10 +164,23 @@ def compute_step_returns(
         survived_round = 1.0 if (penalized_seat is not None and penalized_seat != episode.seat) else 0.0
         # Discount terminal win outcome toward decisive late rounds while preserving exact round feedback
         r = win_weight * disc * win_reward + round_survival_weight * survived_round
-        if step.action_type == "CHALLENGE" and step.challenge_succeeded is True:
-            r += challenge_hit_bonus
+        if step.action_type == "CHALLENGE":
+            if step.challenge_succeeded is True:
+                r += challenge_hit_bonus
+                if step.had_truth_card and truth_challenge_hit_bonus != 0.0:
+                    r += truth_challenge_hit_bonus
+            elif (
+                step.challenge_succeeded is False
+                and not step.had_truth_card
+                and low_belief_panic_miss_penalty != 0.0
+                and step.inline_p_bluff is not None
+                and step.inline_p_bluff < 0.35
+            ):
+                r += low_belief_panic_miss_penalty
         if step.was_bluff_play and step.had_truth_card and step.caught_bluff_this_round:
             r += caught_bluff_penalty
+        if step.cleared_hand and step.forced_trap_succeeded and forced_trap_bonus != 0.0:
+            r += forced_trap_bonus
         if step.was_fallback:
             r += fallback_penalty
         returns.append(float(r))
@@ -177,6 +197,9 @@ def compute_group_relative_advantages(
     gamma: float = 0.90,
     challenge_hit_bonus: float = 0.15,
     caught_bluff_penalty: float = -0.20,
+    truth_challenge_hit_bonus: float = 0.0,
+    low_belief_panic_miss_penalty: float = 0.0,
+    forced_trap_bonus: float = 0.0,
 ) -> tuple[list[tuple[RLStepRecord, float]], dict[str, float]]:
     """GRPO group-relative normalization across paired rollouts sharing an env seed & lineup."""
     if not episodes:
@@ -190,6 +213,9 @@ def compute_group_relative_advantages(
             gamma=gamma,
             challenge_hit_bonus=challenge_hit_bonus,
             caught_bluff_penalty=caught_bluff_penalty,
+            truth_challenge_hit_bonus=truth_challenge_hit_bonus,
+            low_belief_panic_miss_penalty=low_belief_panic_miss_penalty,
+            forced_trap_bonus=forced_trap_bonus,
         )
         for ep in episodes
     ]
@@ -277,10 +303,15 @@ class _RLRolloutActor(BaseAgent):
                 "RL sampling requires prompt_token_ids, completion_token_ids, and completion_logprobs."
             )
         was_fallback = False
+        inline_p_bluff: float | None = None
         try:
-            parsed = validate_action_decision(obs, sample.text.strip())
+            parsed = validate_action_decision(
+                obs, sample.text.strip(), method_version=self.method_version
+            )
             by_id = {a.action_id: a for a in obs.legal_actions}
             action = by_id[parsed["chosen_action_id"]]
+            if "p_bluff" in parsed and parsed["p_bluff"] is not None:
+                inline_p_bluff = float(parsed["p_bluff"])
         except ValueError:
             was_fallback = True
             action, _ = self.fallback.select_action(obs)
@@ -291,6 +322,8 @@ class _RLRolloutActor(BaseAgent):
                 action.action_type == "PLAY"
                 and not all(c == obs.target_rank or c == "JOKER" for c in action.cards)
             )
+            claim_count = len(action.cards) if action.action_type == "PLAY" else 0
+            cleared_hand = (action.action_type == "PLAY" and len(action.cards) == len(obs.own_hand))
             assert sample.prompt_token_ids is not None
             assert sample.completion_token_ids is not None
             assert sample.completion_logprobs is not None
@@ -305,11 +338,14 @@ class _RLRolloutActor(BaseAgent):
                     was_fallback=was_fallback,
                     was_bluff_play=is_bluff_play,
                     had_truth_card=bool(truthful),
+                    inline_p_bluff=inline_p_bluff,
+                    claim_count=claim_count,
+                    cleared_hand=cleared_hand,
                 )
             )
         return action, AgentDecisionRecord(
-            belief_bluff_prob=None,
-            belief_source="none",
+            belief_bluff_prob=inline_p_bluff,
+            belief_source="model_inline" if inline_p_bluff is not None else "none",
             estimated_opponent_style="unknown",
             rationale=describe_action(obs, action),
             rationale_source="action_description",
@@ -399,6 +435,10 @@ def _run_single_rl_episode(
                         was_bluff_play=last.was_bluff_play,
                         had_truth_card=last.had_truth_card,
                         caught_bluff_this_round=last.caught_bluff_this_round,
+                        inline_p_bluff=last.inline_p_bluff,
+                        claim_count=last.claim_count,
+                        cleared_hand=last.cleared_hand,
+                        forced_trap_succeeded=last.forced_trap_succeeded,
                     )
                 elif res.claimer_seat == seat and res.was_bluff and res.challenge_succeeded:
                     # Mark our most recent bluff play in this round as caught
@@ -419,6 +459,35 @@ def _run_single_rl_episode(
                                 was_bluff_play=st.was_bluff_play,
                                 had_truth_card=st.had_truth_card,
                                 caught_bluff_this_round=True,
+                                inline_p_bluff=st.inline_p_bluff,
+                                claim_count=st.claim_count,
+                                cleared_hand=st.cleared_hand,
+                                forced_trap_succeeded=st.forced_trap_succeeded,
+                            )
+                            break
+                elif res.claimer_seat == seat and res.forced_challenge and not res.challenge_succeeded:
+                    # Mark our hand-clearing truth trap play in this round
+                    for idx in range(len(actor.recorded_steps) - 1, -1, -1):
+                        st = actor.recorded_steps[idx]
+                        if st.round_id != res.round_id:
+                            break
+                        if st.action_type == "PLAY" and st.cleared_hand:
+                            actor.recorded_steps[idx] = RLStepRecord(
+                                round_id=st.round_id,
+                                step_id=st.step_id,
+                                prompt_token_ids=st.prompt_token_ids,
+                                completion_token_ids=st.completion_token_ids,
+                                completion_logprobs=st.completion_logprobs,
+                                action_type=st.action_type,
+                                was_fallback=st.was_fallback,
+                                challenge_succeeded=st.challenge_succeeded,
+                                was_bluff_play=st.was_bluff_play,
+                                had_truth_card=st.had_truth_card,
+                                caught_bluff_this_round=st.caught_bluff_this_round,
+                                inline_p_bluff=st.inline_p_bluff,
+                                claim_count=st.claim_count,
+                                cleared_hand=st.cleared_hand,
+                                forced_trap_succeeded=True,
                             )
                             break
     return RLEpisodeResult(
@@ -534,8 +603,13 @@ def evaluate_rl_policy_on_validation(
     fbs = sum(1 for s in steps if s.was_fallback)
     challs = [s for s in steps if s.action_type == "CHALLENGE"]
     chall_hits = sum(1 for s in challs if s.challenge_succeeded)
+    truth_challs = [s for s in challs if s.had_truth_card]
+    truth_chall_hits = sum(1 for s in truth_challs if s.challenge_succeeded)
     plays = [s for s in steps if s.action_type == "PLAY"]
     bluffs = sum(1 for s in plays if s.was_bluff_play)
+    multi_plays = [s for s in plays if s.claim_count >= 2]
+    multi_bluffs = sum(1 for s in multi_plays if s.was_bluff_play)
+    hand_clears = sum(1 for s in plays if s.cleared_hand)
     return {
         "num_blocks": num_blocks,
         "num_games": total,
@@ -543,7 +617,12 @@ def evaluate_rl_policy_on_validation(
         "win_rate": round(wins / max(1, total), 4),
         "fallback_rate": round(fbs / max(1, len(steps)), 4),
         "challenge_hit_rate": round(chall_hits / len(challs), 4) if challs else None,
+        "truth_card_challenges": len(truth_challs),
+        "truth_card_challenge_hits": truth_chall_hits,
+        "truth_card_challenge_hit_rate": round(truth_chall_hits / len(truth_challs), 4) if truth_challs else None,
         "bluff_rate": round(bluffs / len(plays), 4) if plays else None,
+        "multi_bluff_rate": round(multi_bluffs / len(multi_plays), 4) if multi_plays else None,
+        "hand_clears": hand_clears,
     }
 
 
@@ -590,6 +669,9 @@ def run_tinker_lora_rl(
     gamma: float = 0.90,
     challenge_hit_bonus: float = 0.15,
     caught_bluff_penalty: float = -0.20,
+    truth_challenge_hit_bonus: float = 0.0,
+    low_belief_panic_miss_penalty: float = 0.0,
+    forced_trap_bonus: float = 0.0,
     belief_aux_batch_size: int = 8,
     belief_aux_weight: float = 0.25,
     on_policy_belief_ratio: float = 0.50,
@@ -598,6 +680,8 @@ def run_tinker_lora_rl(
     eval_blocks: int = 6,
     eval_temperature: float = 0.2,
     eval_opponent_sampler: Callable[[int], list[Callable[[int], BaseAgent]]] | None = None,
+    min_val_truth_challenges: int = 0,
+    on_snapshot_saved: Callable[[int, str], None] | None = None,
     checkpoint_every_steps: int = 10,
     seed: int = 42,
     method_version: str = "adaptive_v4",
@@ -723,6 +807,9 @@ def run_tinker_lora_rl(
                 gamma=gamma,
                 challenge_hit_bonus=challenge_hit_bonus,
                 caught_bluff_penalty=caught_bluff_penalty,
+                truth_challenge_hit_bonus=truth_challenge_hit_bonus,
+                low_belief_panic_miss_penalty=low_belief_panic_miss_penalty,
+                forced_trap_bonus=forced_trap_bonus,
             )
             if not pairs:
                 skipped_groups += 1
@@ -821,9 +908,14 @@ def run_tinker_lora_rl(
         fallbacks = sum(1 for s in all_steps if s.was_fallback)
         challs = [s for s in all_steps if s.action_type == "CHALLENGE"]
         chall_hits = sum(1 for s in challs if s.challenge_succeeded)
-        truth_challs = sum(1 for s in challs if s.had_truth_card)
+        truth_challs_list = [s for s in challs if s.had_truth_card]
+        truth_challs = len(truth_challs_list)
+        truth_chall_hits = sum(1 for s in truth_challs_list if s.challenge_succeeded)
         plays = [s for s in all_steps if s.action_type == "PLAY"]
         bluffs = sum(1 for s in plays if s.was_bluff_play)
+        multi_plays = [s for s in plays if s.claim_count >= 2]
+        multi_bluffs = sum(1 for s in multi_plays if s.was_bluff_play)
+        hand_clears = sum(1 for s in plays if s.cleared_hand)
 
         val_metrics: dict[str, Any] | None = None
         if eval_every_steps > 0 and (step % eval_every_steps == 0 or step == num_steps):
@@ -852,7 +944,10 @@ def run_tinker_lora_rl(
             "fallback_rate": round(fallbacks / max(1, len(all_steps)), 4),
             "challenge_hit_rate": round(chall_hits / len(challs), 4) if challs else None,
             "truth_card_challenges": truth_challs,
+            "truth_card_challenge_hits": truth_chall_hits,
             "bluff_rate": round(bluffs / len(plays), 4) if plays else None,
+            "multi_bluff_rate": round(multi_bluffs / len(multi_plays), 4) if multi_plays else None,
+            "hand_clears": hand_clears,
             "on_policy_beliefs_used": on_policy_beliefs_used,
             "validation": val_metrics,
             "wall_time_sec": round(time.perf_counter() - step_t0, 2),
@@ -860,12 +955,16 @@ def run_tinker_lora_rl(
         }
         history.append(step_record)
         _append_jsonl(metrics_path, step_record)
-        val_txt = f" val_win={val_metrics['win_rate']*100:5.1f}%" if val_metrics else ""
+        val_txt = (
+            f" val_win={val_metrics['win_rate']*100:5.1f}% val_tr_ch={val_metrics.get('truth_card_challenges', 0)}"
+            if val_metrics
+            else ""
+        )
         print(
             f"[RL step {step:03d}/{num_steps}] win={step_record['win_rate']*100:5.1f}%{val_txt} "
             f"datums={len(rl_datums)} fb={step_record['fallback_rate']*100:4.1f}% "
-            f"chal_hit={step_record['challenge_hit_rate']} tr_ch={truth_challs} "
-            f"spent=${step_record['budget_spent_usd']:.2f}",
+            f"chal_hit={step_record['challenge_hit_rate']} tr_ch={truth_chall_hits}/{truth_challs} "
+            f"clr={hand_clears} spent=${step_record['budget_spent_usd']:.2f}",
             flush=True,
         )
 
@@ -874,20 +973,41 @@ def run_tinker_lora_rl(
             tag = f"{stage_name}-final" if step == num_steps else f"{stage_name}-step-{step:04d}"
             latest_state_path = resolve_future(client.save_state(tag)).path
             latest_sampler_path = resolve_future(client.save_weights_for_sampler(tag)).path
+            if on_snapshot_saved is not None:
+                on_snapshot_saved(step, latest_sampler_path)
             if val_metrics is not None:
-                is_better = best_record is None or (
-                    (val_metrics["win_rate"], val_metrics["challenge_hit_rate"] or 0.0, -val_metrics["fallback_rate"])
-                    >= (
+                meets_gate = int(val_metrics.get("truth_card_challenges", 0)) >= min_val_truth_challenges
+                best_meets_gate = (
+                    int(best_record.get("truth_card_challenges", 0)) >= min_val_truth_challenges
+                    if best_record is not None
+                    else False
+                )
+                cand_key = (
+                    int(meets_gate),
+                    val_metrics["win_rate"],
+                    val_metrics["challenge_hit_rate"] or 0.0,
+                    -val_metrics["fallback_rate"],
+                )
+                best_key = (
+                    (
+                        int(best_meets_gate),
                         best_record["win_rate"],
                         best_record.get("challenge_hit_rate") or 0.0,
                         -best_record.get("fallback_rate", 0.0),
                     )
+                    if best_record is not None
+                    else None
                 )
+                is_better = best_key is None or cand_key >= best_key
                 if is_better:
                     best_record = {
                         "step": step,
                         "win_rate": val_metrics["win_rate"],
                         "challenge_hit_rate": val_metrics["challenge_hit_rate"],
+                        "truth_card_challenges": val_metrics.get("truth_card_challenges", 0),
+                        "truth_card_challenge_hit_rate": val_metrics.get("truth_card_challenge_hit_rate"),
+                        "multi_bluff_rate": val_metrics.get("multi_bluff_rate"),
+                        "hand_clears": val_metrics.get("hand_clears", 0),
                         "fallback_rate": val_metrics["fallback_rate"],
                         "state_path": latest_state_path,
                         "sampler_path": latest_sampler_path,
@@ -946,6 +1066,10 @@ def run_tinker_lora_rl(
             "gamma": gamma,
             "challenge_hit_bonus": challenge_hit_bonus,
             "caught_bluff_penalty": caught_bluff_penalty,
+            "truth_challenge_hit_bonus": truth_challenge_hit_bonus,
+            "low_belief_panic_miss_penalty": low_belief_panic_miss_penalty,
+            "forced_trap_bonus": forced_trap_bonus,
+            "min_val_truth_challenges": min_val_truth_challenges,
             "belief_aux_batch_size": belief_aux_batch_size,
             "belief_aux_weight": belief_aux_weight,
             "on_policy_belief_ratio": on_policy_belief_ratio,

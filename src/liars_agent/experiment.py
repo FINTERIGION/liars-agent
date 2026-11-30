@@ -81,6 +81,38 @@ DEFAULT_RL_V2_CONFIG = {
     "eval_temperature": 0.2,
     "checkpoint_every_steps": 10,
 }
+DEFAULT_RL_V5_CONFIG = {
+    "loss_fn": "ppo",
+    "num_steps": 80,
+    "groups_per_step": 5,
+    "group_size": 4,
+    "learning_rate": 2.5e-5,
+    "temperature": 0.9,
+    "top_p": 0.96,
+    "win_weight": 0.85,
+    "round_survival_weight": 0.15,
+    "gamma": 0.90,
+    "challenge_hit_bonus": 0.08,
+    "truth_challenge_hit_bonus": 0.20,
+    "low_belief_panic_miss_penalty": -0.10,
+    "caught_bluff_penalty": 0.0,
+    "forced_trap_bonus": 0.10,
+    "fallback_penalty": -1.0,
+    "clip_advantage": 3.0,
+    "belief_aux_batch_size": 8,
+    "belief_aux_weight": 0.25,
+    "on_policy_belief_ratio": 0.25,
+    "human_style_opponent_prob": 0.25,
+    "posterior_opponent_prob": 0.20,
+    "switcher_opponent_prob": 0.15,
+    "self_play_opponent_prob": 0.20,
+    "rollout_workers": 4,
+    "eval_every_steps": 10,
+    "eval_blocks": 6,
+    "eval_temperature": 0.2,
+    "min_val_truth_challenges": 1,
+    "checkpoint_every_steps": 10,
+}
 
 
 def write_json(path: Path, value: Any) -> None:
@@ -122,7 +154,7 @@ def load_config(path: str | Path) -> dict:
         pool_path = path.parent / config.pop("opponent_config", "opponent_pools.yaml")
         config["opponents"] = yaml.safe_load(pool_path.read_text(encoding="utf-8"))
     # Instantiate configured agents once to catch misspelled or unused parameters.
-    if mv == "adaptive_v4":
+    if mv in ("adaptive_v4", "adaptive_v5"):
         from liars_agent.training.adaptive_opponents import create_v4_opponent
         for pool in ("seen_pool", "unseen_pool"):
             for spec in config["opponents"][pool]["agents"]:
@@ -156,7 +188,7 @@ def teacher_config(config: dict) -> dict:
 def opponent_factories(config: dict, pool: str = "seen") -> list:
     pools = config["opponents"]
     specs = {a["id"]: a for key in ("seen_pool", "unseen_pool") for a in pools[key]["agents"]}
-    if config_method_version(config) == "adaptive_v4":
+    if config_method_version(config) in ("adaptive_v4", "adaptive_v5"):
         from liars_agent.training.adaptive_opponents import create_v4_opponent
         return [partial(create_v4_opponent, specs[name]["class"], name, **specs[name].get("params", {}))
                 for name in pools["default_matchups"][f"{pool}_lineup"]]
@@ -420,8 +452,240 @@ def generate_adaptive_v4_data(config: dict, output: Path) -> dict:
     return summary
 
 
+def _generate_v5_replay_batch(job: tuple) -> dict:
+    from liars_agent.engine.replay import verify_replay_determinism
+    from liars_agent.training.adaptive_teacher import extract_v5_belief_samples, generate_adaptive_v5_replays
+
+    config, output, batch_id, games, belief_target = job
+    path = Path(output)
+    meta_path = path / f"v5_replays_batch_{batch_id:04d}.json"
+    if meta_path.exists():
+        result = read_json(meta_path)
+        require_contract(result, "v5 replay batch", method_version="adaptive_v5")
+        return result
+    ds = config["dataset"]
+    seed = _derive_seed(config["seed"], "dataset_batch", batch_id)
+    replay_path = path / f"replays_{batch_id:04d}.jsonl"
+    if replay_path.exists():
+        replays = list(read_jsonl(replay_path))
+        for replay in replays:
+            verify_replay_determinism(replay, raise_on_error=True)
+    else:
+        replays = generate_adaptive_v5_replays(
+            games,
+            seed,
+            adaptive_seat_prob=float(ds.get("adaptive_seat_prob", 0.20)),
+        )
+        save_replays_jsonl(replays, replay_path)
+        replays = [r.to_dict() for r in replays]
+    partition = split_game_ids((r["game_id"] for r in replays), ds["train_ratio"], ds["val_ratio"], seed)
+    write_json(path / f"partition_{batch_id:04d}.json", {"contract": current_contract("adaptive_v5"), "game_splits": partition})
+    beliefs = extract_v5_belief_samples(replays, belief_target, seed)
+    belief_path = path / f"beliefs_{batch_id:04d}.jsonl"
+    write_jsonl(belief_path, beliefs)
+    result = {
+        "contract": current_contract("adaptive_v5"),
+        "batch_id": batch_id,
+        "num_belief_samples": len(beliefs),
+        "num_games": len(replays),
+        "game_splits": partition,
+        "beliefs_path": str(belief_path),
+        "replays_path": str(replay_path),
+    }
+    write_json(meta_path, result)
+    return result
+
+
+def _extract_v5_action_batch(job: tuple) -> dict:
+    from liars_agent.training.adaptive_teacher import CalibratedPosteriorBelief, extract_v5_action_samples
+
+    config, output, batch_meta, target, posterior_path = job
+    path = Path(output)
+    batch_id = int(batch_meta["batch_id"])
+    completed = path / f"batch_{batch_id:04d}.json"
+    if completed.exists():
+        result = read_json(completed)
+        require_contract(result, "v5 data batch", method_version="adaptive_v5")
+        return result
+    ds = config["dataset"]
+    seed = _derive_seed(config["seed"], "dataset_batch", batch_id)
+    calibrated = CalibratedPosteriorBelief.load(posterior_path, method_version="adaptive_v5")
+    replays = list(read_jsonl(Path(batch_meta["replays_path"])))
+    beliefs = list(read_jsonl(Path(batch_meta["beliefs_path"])))
+    actions = extract_v5_action_samples(
+        replays,
+        target,
+        belief_fn=calibrated.predict,
+        archetypes=calibrated.archetypes,
+        num_rollouts=int(ds["rollout_trajectories_per_state"]),
+        margin=float(ds["min_advantage_margin"]),
+        seed=seed,
+        action_supervision_policy=config["training"].get("action_supervision"),
+        win_weight=float(ds.get("teacher_win_weight", 0.70)),
+        challenge_hit_weight=float(ds.get("teacher_challenge_hit_weight", 0.15)),
+    )
+    samples_path = path / f"samples_{batch_id:04d}.jsonl"
+    write_jsonl(samples_path, actions + beliefs)
+    result = {
+        "contract": current_contract("adaptive_v5"),
+        "batch_id": batch_id,
+        "num_samples": len(actions),
+        "num_belief_samples": len(beliefs),
+        "num_games": int(batch_meta["num_games"]),
+        "game_splits": batch_meta["game_splits"],
+        "samples_path": str(samples_path),
+        "replays_path": batch_meta["replays_path"],
+    }
+    write_json(completed, result)
+    print(f"[v5 batch {batch_id:04d}] games={result['num_games']}, action={result['num_samples']}, belief={result['num_belief_samples']}", flush=True)
+    return result
+
+
+def generate_adaptive_v5_data(config: dict, output: Path) -> dict:
+    """Two-pass v5 generator: 16-archetype + human-style replays, train-only calibrated posterior, stratified belief-coupled actions."""
+    from liars_agent.engine.observation import PlayerObservation
+    from liars_agent.training.adaptive_opponents import V5_TRAIN_ARCHETYPES
+    from liars_agent.training.adaptive_teacher import (
+        CalibratedPosteriorBelief,
+        build_v5_counterfactual_train_samples,
+    )
+
+    ds = config["dataset"]
+    batches_dir = output / "dataset/batches"
+    batches_dir.mkdir(parents=True, exist_ok=True)
+    games, target = int(ds["num_games"]), int(ds["total_target_samples"])
+    belief_target = int(ds["belief_target_samples"])
+    if min(games, target, belief_target) < 3 or ds["workers"] < 1:
+        raise ValueError("Data generation needs at least three games and examples per task.")
+    batch_size = int(ds["batch_games"])
+    if batch_size < 3:
+        raise ValueError("Batches need at least three games for shared train/val/test partitions.")
+
+    replay_jobs = []
+    action_quotas = []
+    for batch_id, start in enumerate(range(0, games, batch_size)):
+        count = min(batch_size, games - start)
+        quota = target * (start + count) // games - target * start // games
+        belief_quota = belief_target * (start + count) // games - belief_target * start // games
+        replay_jobs.append((config, str(batches_dir), batch_id, count, belief_quota))
+        action_quotas.append(quota)
+
+    if int(ds["workers"]) == 1:
+        replay_metas = list(map(_generate_v5_replay_batch, replay_jobs))
+    else:
+        with ProcessPoolExecutor(max_workers=min(int(ds["workers"]), len(replay_jobs))) as pool:
+            replay_metas = list(pool.map(_generate_v5_replay_batch, replay_jobs))
+
+    # Fit v5 CalibratedPosteriorBelief strictly on train-split belief rows (zero val/test leakage!)
+    posterior_path = output / "models/v5_calibrated_posterior.json"
+    if posterior_path.exists():
+        calibrated = CalibratedPosteriorBelief.load(posterior_path, method_version="adaptive_v5")
+    else:
+        train_game_set = {gid for meta in replay_metas for gid in meta["game_splits"]["train"]}
+        train_belief_pairs = []
+        for meta in replay_metas:
+            for row in read_jsonl(Path(meta["beliefs_path"])):
+                if row["game_id"] in train_game_set:
+                    train_belief_pairs.append((PlayerObservation.from_dict(row["observation"]), int(row["label"])))
+        if not train_belief_pairs:
+            raise ValueError("No train-split belief samples available to fit v5 calibrated posterior.")
+        calibrated = CalibratedPosteriorBelief(archetypes=V5_TRAIN_ARCHETYPES)
+        calibrated.fit(train_belief_pairs, monotonic_reveals=True)
+        calibrated.save(posterior_path, method_version="adaptive_v5")
+
+    action_jobs = [
+        (config, str(batches_dir), meta, quota, str(posterior_path))
+        for meta, quota in zip(replay_metas, action_quotas)
+    ]
+    if int(ds["workers"]) == 1:
+        results = list(map(_extract_v5_action_batch, action_jobs))
+    else:
+        with ProcessPoolExecutor(max_workers=min(int(ds["workers"]), len(action_jobs))) as pool:
+            results = list(pool.map(_extract_v5_action_batch, action_jobs))
+
+    max_games = int(ds.get("max_games", games * 2))
+    completed_games = sum(item["num_games"] for item in results)
+    sample_count = sum(item["num_samples"] for item in results)
+    belief_count = sum(item["num_belief_samples"] for item in results)
+    while (sample_count < target or belief_count < belief_target) and completed_games < max_games:
+        count = min(batch_size, max_games - completed_games)
+        next_id = len(results)
+        meta = _generate_v5_replay_batch((
+            config, str(batches_dir), next_id, count,
+            min(belief_target - belief_count, math.ceil(belief_target / games) * count),
+        ))
+        item = _extract_v5_action_batch((
+            config, str(batches_dir), meta,
+            min(target - sample_count, math.ceil(target / games) * count),
+            str(posterior_path),
+        ))
+        results.append(item)
+        completed_games += item["num_games"]
+        sample_count += item["num_samples"]
+        belief_count += item["num_belief_samples"]
+
+    samples = [s for item in results for s in read_jsonl(Path(item["samples_path"]))]
+    game_ids = {key: [gid for item in results for gid in item["game_splits"][key]] for key in ("train", "val", "test")}
+
+    cf_pairs = int(ds.get("counterfactual_train_pairs", 0))
+    cf_samples, cf_gids = build_v5_counterfactual_train_samples(
+        cf_pairs,
+        belief_fn=calibrated.predict,
+        archetypes=calibrated.archetypes,
+        seed=int(config["seed"]),
+        num_rollouts=int(ds["rollout_trajectories_per_state"]),
+        action_supervision_policy=config["training"].get("action_supervision"),
+        win_weight=float(ds.get("teacher_win_weight", 0.70)),
+        challenge_hit_weight=float(ds.get("teacher_challenge_hit_weight", 0.15)),
+    )
+    if cf_samples:
+        samples.extend(cf_samples)
+        game_ids["train"].extend(cf_gids)
+        sample_count += len(cf_samples)
+
+    splits = split_dataset_by_game_id(samples, game_splits=game_ids)
+    for key, rows in splits.items():
+        for task in ("action", "belief"):
+            subset = [r for r in rows if r["task"] == task]
+            if not subset:
+                raise ValueError(f"{key} has no {task} samples; generate more whole games.")
+            write_jsonl(output / f"dataset/{task}_{key}.jsonl", subset)
+        write_jsonl(output / f"dataset/{key}.jsonl", rows)
+    write_json(output / "dataset/game_splits.json", game_ids)
+    write_jsonl(output / "dataset/sft_all_samples.jsonl", samples)
+    classifier = SmallClassifierBot(name="small_classifier")
+    classifier_stats = classifier.fit_from_belief_samples(
+        (r for r in splits["train"] if r["task"] == "belief"), method_version="adaptive_v5"
+    )
+    classifier.save_weights(output / "models/small_classifier_weights.json", method_version="adaptive_v5")
+    summary = {
+        "contract": current_contract("adaptive_v5"),
+        "method_version": "adaptive_v5",
+        "target_samples": target,
+        "actual_samples": sample_count,
+        "belief_target_samples": belief_target,
+        "actual_belief_samples": belief_count,
+        "counterfactual_train_samples": len(cf_samples),
+        "calibrated_posterior_path": str(posterior_path),
+        "shortfall": max(0, target - sample_count) + max(0, belief_target - belief_count),
+        "games_generated": completed_games,
+        "samples_per_split": {k: len(v) for k, v in splits.items()},
+        "task_samples_per_split": {k: {t: sum(r["task"] == t for r in v) for t in ("action", "belief")} for k, v in splits.items()},
+        "games_per_split": {k: len(v) for k, v in game_ids.items()},
+        "classifier_fit": classifier_stats,
+        "batches": results,
+        "teacher": "calibrated_posterior_continuation_v5",
+    }
+    write_json(output / "dataset/data_summary.json", summary)
+    print(f"Data (adaptive_v5): action {sample_count}/{target} (incl. {len(cf_samples)} cf), belief {belief_count}/{belief_target}", flush=True)
+    return summary
+
+
 def generate_data(config: dict, output: Path) -> dict:
-    if config_method_version(config) == "adaptive_v4":
+    mv = config_method_version(config)
+    if mv == "adaptive_v5":
+        return generate_adaptive_v5_data(config, output)
+    if mv == "adaptive_v4":
         return generate_adaptive_v4_data(config, output)
     ds = config["dataset"]
     batches_dir = output / "dataset/batches"
@@ -808,9 +1072,13 @@ def train_rl(config: dict, output: Path, backend, *, variant: str = "rl") -> dic
     if sft_meta.get("formal_training_complete") is not True:
         raise ValueError("RL requires a completed formal SFT checkpoint.")
 
-    base_defaults = DEFAULT_RL_V2_CONFIG if variant == "rl_v2" else DEFAULT_RL_CONFIG
+    if mv == "adaptive_v5":
+        base_defaults = DEFAULT_RL_V5_CONFIG
+    else:
+        base_defaults = DEFAULT_RL_V2_CONFIG if variant == "rl_v2" else DEFAULT_RL_CONFIG
     rl_cfg = {**base_defaults, **config.get(variant, {})}
     training = config["training"]
+    human_style_opp_prob = float(rl_cfg.get("human_style_opponent_prob", 0.0))
     posterior_opp_prob = float(rl_cfg.get("posterior_opponent_prob", 0.25))
     switcher_opp_prob = float(rl_cfg.get("switcher_opponent_prob", 0.0))
     self_play_opp_prob = float(rl_cfg.get("self_play_opponent_prob", 0.0))
@@ -836,8 +1104,131 @@ def train_rl(config: dict, output: Path, backend, *, variant: str = "rl") -> dic
         def select_action(self, obs):
             return self._agent.sample_candidates(obs, num_samples=1, include_belief=False)[0]
 
+    class _SnapshotActionBot(BaseAgent):
+        """Sliding-pool neural self-play opponent sampling from any saved Tinker sampler checkpoint."""
+
+        def __init__(self, sampler_path: str, seed: int) -> None:
+            super().__init__(name="self_play_snapshot", style_tag="self_play_snapshot")
+            self._sampler_path = sampler_path
+            self._seed = seed
+            self._fallback = CardCounterBot(name="self_play_fallback", seed=seed + 19)
+
+        def select_action(self, obs):
+            from liars_agent.agents.base import describe_action, public_opponent_profile
+            from liars_agent.agents.prompt_builder import action_prompt_for_method, validate_action_decision
+            from liars_agent.engine.types import AgentDecisionRecord
+
+            if len(obs.legal_actions) == 1:
+                act = obs.legal_actions[0]
+                return act, AgentDecisionRecord(
+                    belief_bluff_prob=None,
+                    belief_source="none",
+                    estimated_opponent_style="unknown",
+                    rationale=describe_action(obs, act),
+                    rationale_source="action_description",
+                    opponent_profile=public_opponent_profile(obs),
+                )
+            sys_p, usr_p = action_prompt_for_method(obs, mv)
+            res = backend.sample(
+                [{"role": "system", "content": sys_p}, {"role": "user", "content": usr_p}],
+                checkpoint=self._sampler_path,
+                num_samples=1,
+                temperature=float(config["sampling"].get("temperature", 0.35)),
+                top_p=float(config["sampling"].get("top_p", 0.9)),
+                max_tokens=int(config["sampling"]["max_new_tokens"]),
+                seed=_derive_seed(self._seed, "sp_step", obs.round_id, obs.step_id, obs.observer_seat),
+            )[0]
+            inline_p = None
+            was_fb = False
+            try:
+                parsed = validate_action_decision(obs, res.text.strip(), method_version=mv)
+                act = next(a for a in obs.legal_actions if a.action_id == parsed["chosen_action_id"])
+                if "p_bluff" in parsed and parsed["p_bluff"] is not None:
+                    inline_p = float(parsed["p_bluff"])
+            except ValueError:
+                was_fb = True
+                act, _ = self._fallback.select_action(obs)
+            return act, AgentDecisionRecord(
+                belief_bluff_prob=inline_p,
+                belief_source="model_inline" if inline_p is not None else "none",
+                estimated_opponent_style="unknown",
+                rationale=describe_action(obs, act),
+                rationale_source="action_description",
+                opponent_profile=public_opponent_profile(obs),
+                was_fallback=was_fb,
+                raw_output=res.text,
+            )
+
     eval_opp_sampler = None
-    if mv == "adaptive_v4":
+    on_snapshot_saved = None
+    if mv == "adaptive_v5":
+        from liars_agent.training.adaptive_opponents import (
+            JUNK_DUMPER_CLEARER,
+            MidGameSwitcherBot,
+            ParameterizedArchetypeBot,
+            TEMPO_TRUTH_CLEARER,
+            V5_TRAIN_ARCHETYPES,
+        )
+        from liars_agent.training.adaptive_teacher import CalibratedPosteriorBelief, PosteriorAdaptiveBotV5
+
+        post_path = output / "models/v5_calibrated_posterior.json"
+        cal_belief_fn = (
+            CalibratedPosteriorBelief.load(post_path, method_version="adaptive_v5").predict
+            if post_path.exists()
+            else None
+        )
+        human_style_specs = (JUNK_DUMPER_CLEARER, TEMPO_TRUTH_CLEARER)
+        self_play_samplers: list[str] = [str(sft_meta["sampler_path"])]
+
+        def _register_snapshot(_step: int, sampler_path: str) -> None:
+            if sampler_path and sampler_path not in self_play_samplers:
+                self_play_samplers.append(sampler_path)
+
+        on_snapshot_saved = _register_snapshot
+
+        def opp_sampler(group_seed: int):
+            rng = random.Random(group_seed)
+            makers = []
+            pool_window = list(self_play_samplers[-4:])
+            for _ in range(3):
+                u = rng.random()
+                c1 = human_style_opp_prob
+                c2 = c1 + posterior_opp_prob
+                c3 = c2 + switcher_opp_prob
+                c4 = c3 + self_play_opp_prob
+                if human_style_opp_prob > 0 and u < c1:
+                    hspec = rng.choice(human_style_specs)
+                    makers.append(lambda s, sp=hspec: ParameterizedArchetypeBot(sp, seed=s))
+                elif posterior_opp_prob > 0 and u < c2:
+                    makers.append(lambda s, bfn=cal_belief_fn: PosteriorAdaptiveBotV5(seed=s, belief_fn=bfn))
+                elif switcher_opp_prob > 0 and u < c3:
+                    early_spec, late_spec = rng.sample(V5_TRAIN_ARCHETYPES, 2)
+                    sw_round = rng.choice((3, 4, 5))
+                    makers.append(
+                        lambda s, e=early_spec, l=late_spec, r=sw_round: MidGameSwitcherBot(
+                            e, l, switch_round=r, seed=s
+                        )
+                    )
+                elif self_play_opp_prob > 0 and u < c4 and pool_window:
+                    chosen_sp = rng.choice(pool_window)
+                    makers.append(lambda s, sp=chosen_sp: _SnapshotActionBot(sp, seed=s))
+                else:
+                    spec = rng.choice(V5_TRAIN_ARCHETYPES)
+                    makers.append(lambda s, sp=spec: ParameterizedArchetypeBot(sp, seed=s))
+            return makers
+
+        def eval_opp_sampler(block_seed: int):
+            """Fixed v5 train-side validation mix including human-style clearer pressure (zero unseen leakage)."""
+            rng = random.Random(block_seed)
+            early_spec, late_spec = rng.sample(V5_TRAIN_ARCHETYPES, 2)
+            makers = [
+                lambda s, bfn=cal_belief_fn: PosteriorAdaptiveBotV5(seed=s, belief_fn=bfn),
+                lambda s: ParameterizedArchetypeBot(JUNK_DUMPER_CLEARER, seed=s),
+                lambda s, e=early_spec, l=late_spec: MidGameSwitcherBot(e, l, switch_round=4, seed=s),
+            ]
+            rng.shuffle(makers)
+            return makers
+    elif mv == "adaptive_v4":
         from liars_agent.training.adaptive_opponents import (
             MidGameSwitcherBot,
             ParameterizedArchetypeBot,
@@ -914,6 +1305,9 @@ def train_rl(config: dict, output: Path, backend, *, variant: str = "rl") -> dic
         gamma=float(rl_cfg["gamma"]),
         challenge_hit_bonus=float(rl_cfg["challenge_hit_bonus"]),
         caught_bluff_penalty=float(rl_cfg["caught_bluff_penalty"]),
+        truth_challenge_hit_bonus=float(rl_cfg.get("truth_challenge_hit_bonus", 0.0)),
+        low_belief_panic_miss_penalty=float(rl_cfg.get("low_belief_panic_miss_penalty", 0.0)),
+        forced_trap_bonus=float(rl_cfg.get("forced_trap_bonus", 0.0)),
         fallback_penalty=float(rl_cfg["fallback_penalty"]),
         clip_advantage=float(rl_cfg["clip_advantage"]),
         belief_aux_batch_size=int(rl_cfg["belief_aux_batch_size"]),
@@ -924,6 +1318,8 @@ def train_rl(config: dict, output: Path, backend, *, variant: str = "rl") -> dic
         eval_blocks=int(rl_cfg["eval_blocks"]),
         eval_temperature=float(rl_cfg["eval_temperature"]),
         eval_opponent_sampler=eval_opp_sampler,
+        min_val_truth_challenges=int(rl_cfg.get("min_val_truth_challenges", 0)),
+        on_snapshot_saved=on_snapshot_saved,
         checkpoint_every_steps=int(rl_cfg["checkpoint_every_steps"]),
         seed=int(rl_cfg.get("seed", config["seed"])),
         method_version=mv,
@@ -962,7 +1358,19 @@ def generate_rs_data(config: dict, output: Path, backend) -> dict:
     factory = llm_factory(config, output, backend, "lora_sft")
     factories = opponent_factories(config)
     v4_calibrated = None
-    if mv == "adaptive_v4":
+    v5_calibrated = None
+    if mv == "adaptive_v5":
+        from liars_agent.training.adaptive_opponents import ParameterizedArchetypeBot, V5_TRAIN_ARCHETYPES
+        from liars_agent.training.adaptive_teacher import (
+            CalibratedPosteriorBelief,
+            evaluate_v5_posterior_teacher_values,
+            extract_v5_belief_samples,
+            make_v5_action_sample,
+        )
+        v5_calibrated = CalibratedPosteriorBelief.load(
+            output / "models/v5_calibrated_posterior.json", method_version="adaptive_v5"
+        )
+    elif mv == "adaptive_v4":
         from liars_agent.training.adaptive_opponents import ParameterizedArchetypeBot, V4_TRAIN_ARCHETYPES
         from liars_agent.training.adaptive_teacher import (
             CalibratedPosteriorBelief,
@@ -989,7 +1397,13 @@ def generate_rs_data(config: dict, output: Path, backend) -> dict:
         agent = factory(_derive_seed(config["seed"], "rs_actor", index))
         lineup = [None] * 4
         lineup[actor] = agent
-        if mv == "adaptive_v4":
+        if mv == "adaptive_v5":
+            opp_rng = random.Random(_derive_seed(config["seed"], "rs_v5_opps", index))
+            picks = [opp_rng.choice(V5_TRAIN_ARCHETYPES) for _ in range(3)]
+            for offset, spec in enumerate(picks, 1):
+                seat = (actor + offset) % 4
+                lineup[seat] = ParameterizedArchetypeBot(spec, seed=_derive_seed(config["seed"], "rs_policy", index, seat))
+        elif mv == "adaptive_v4":
             opp_rng = random.Random(_derive_seed(config["seed"], "rs_v4_opps", index))
             picks = [opp_rng.choice(V4_TRAIN_ARCHETYPES) for _ in range(3)]
             for offset, spec in enumerate(picks, 1):
@@ -1020,7 +1434,10 @@ def generate_rs_data(config: dict, output: Path, backend) -> dict:
         if points_cache_path.exists():
             for entry in read_jsonl(points_cache_path):
                 cached_points[(entry["round_id"], entry["step_id"])] = entry
-        if mv == "adaptive_v4":
+        if mv == "adaptive_v5":
+            belief_rows = extract_v5_belief_samples([replay], min(belief_target - len(beliefs),
+                math.ceil(belief_target / rs["num_games"])), _derive_seed(config["seed"], "rs_belief", index), actor)
+        elif mv == "adaptive_v4":
             belief_rows = extract_v4_belief_samples([replay], min(belief_target - len(beliefs),
                 math.ceil(belief_target / rs["num_games"])), _derive_seed(config["seed"], "rs_belief", index), actor)
         else:
@@ -1052,7 +1469,19 @@ def generate_rs_data(config: dict, output: Path, backend) -> dict:
                 cached_points[point_key] = {"round_id": obs.round_id, "step_id": obs.step_id, "accepted": False}
                 write_jsonl(points_cache_path, cached_points.values())
                 continue
-            if mv == "adaptive_v4":
+            if mv == "adaptive_v5":
+                ds_cfg = config.get("dataset", {})
+                values = evaluate_v5_posterior_teacher_values(
+                    obs,
+                    archetypes=v5_calibrated.archetypes,
+                    num_rollouts=rs["rollouts_per_candidate"],
+                    rollout_seed=_derive_seed(config["seed"], "rs_teacher", index, obs.round_id, obs.step_id),
+                    belief_fn=v5_calibrated.predict,
+                    candidate_actions=list(candidates.values()),
+                    win_weight=float(ds_cfg.get("teacher_win_weight", 0.70)),
+                    challenge_hit_weight=float(ds_cfg.get("teacher_challenge_hit_weight", 0.15)),
+                )
+            elif mv == "adaptive_v4":
                 values = evaluate_posterior_teacher_values(
                     obs,
                     num_rollouts=rs["rollouts_per_candidate"],
@@ -1069,7 +1498,20 @@ def generate_rs_data(config: dict, output: Path, backend) -> dict:
                 cached_points[point_key] = {"round_id": obs.round_id, "step_id": obs.step_id, "accepted": False}
                 write_jsonl(points_cache_path, cached_points.values())
                 continue
-            if mv == "adaptive_v4":
+            if mv == "adaptive_v5":
+                t_p = None if obs.last_claim is None else v5_calibrated.predict(obs)
+                sample = make_v5_action_sample(
+                    obs, best, game_id,
+                    teacher_p_bluff=t_p,
+                    rollout_candidate_values=values,
+                    action_supervision_policy=policy,
+                    rollout_advantage=advantage,
+                    rollout_best_value=values[best.action_id],
+                    candidate_count=len(values),
+                    source="sft_rejection_sampling",
+                    teacher="calibrated_posterior_continuation_v5",
+                )
+            elif mv == "adaptive_v4":
                 sample = make_v4_action_sample(
                     obs, best, game_id,
                     rollout_candidate_values=values,
@@ -1119,7 +1561,10 @@ def frozen_belief_samples(config: dict, output: Path, pool: str) -> list[dict]:
         target = config["evaluation"]["unseen_belief_samples"]
         factories = opponent_factories(config, "unseen")
         extract_fn = extract_belief_samples
-        if mv == "adaptive_v4":
+        if mv == "adaptive_v5":
+            from liars_agent.training.adaptive_teacher import extract_v5_belief_samples
+            extract_fn = extract_v5_belief_samples
+        elif mv == "adaptive_v4":
             from liars_agent.training.adaptive_teacher import extract_v4_belief_samples
             extract_fn = extract_v4_belief_samples
         rows = []
@@ -1394,6 +1839,9 @@ def validate_run_artifacts(output: Path, *, action_supervision_policy: dict | No
     v4_posterior = output / "models/v4_calibrated_posterior.json"
     if v4_posterior.exists():
         require_contract(read_json(v4_posterior), "v4 calibrated posterior", method_version=method_version)
+    v5_posterior = output / "models/v5_calibrated_posterior.json"
+    if v5_posterior.exists():
+        require_contract(read_json(v5_posterior), "v5 calibrated posterior", method_version=method_version)
     sample_paths = list((output / "dataset").glob("*.jsonl"))
     sample_paths.extend((output / "dataset/batches").glob("samples_*.jsonl"))
     sample_paths.extend(p for p in (output / "dataset/rs_games").glob("game_*.jsonl")
@@ -1543,8 +1991,8 @@ def main() -> None:
     if args.smoke:
         config["dataset"].update(total_target_samples=24, belief_target_samples=24, num_games=12, max_games=24, workers=2, batch_games=6,
                                  rollout_trajectories_per_state=2, min_advantage_margin=0.0)
-        if config_method_version(config) == "adaptive_v4":
-            config["dataset"]["counterfactual_train_pairs"] = 2
+        if config_method_version(config) in ("adaptive_v4", "adaptive_v5"):
+            config["dataset"]["counterfactual_train_pairs"] = 4 if config_method_version(config) == "adaptive_v5" else 2
         config["evaluation"].update(num_blocks=2, unseen_belief_samples=24, unseen_belief_max_games=12)
     if args.eval_blocks is not None:
         config["evaluation"]["num_blocks"] = args.eval_blocks

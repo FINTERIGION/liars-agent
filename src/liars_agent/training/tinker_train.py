@@ -72,7 +72,7 @@ def validate_training_sample(sample: dict[str, Any], *,
     obs = PlayerObservation.from_dict(sample["observation"])
     task = sample.get("task")
     if task == "action":
-        validate_action_decision(obs, sample["completion"])
+        validate_action_decision(obs, sample["completion"], method_version=resolved_method)
         if action_supervision_policy is not None:
             resolve_action_supervision(sample, action_supervision_policy)
         elif "action_supervision" in sample:
@@ -143,13 +143,14 @@ def build_sft_datum(sample: dict[str, Any], backend: TinkerBackend, max_seq_leng
     Default arguments retain canonical tokenization for read-only data checks.
     """
     obs = validate_training_sample(sample, action_supervision_policy=action_supervision_policy)
+    resolved_method = require_supported_contract(sample, "training sample")
     if type(sample_weight) not in (int, float) or not math.isfinite(sample_weight) or sample_weight <= 0:
         raise ValueError("sample_weight must be positive and finite.")
     if sample["task"] == "belief" and (completion_override is not None or sample_weight != 1.0):
         raise ValueError("Belief targets must remain single-label and unweighted.")
     completion = sample["completion"] if completion_override is None else completion_override
     if completion_override is not None:
-        validate_action_decision(obs, completion)
+        validate_action_decision(obs, completion, method_version=resolved_method)
     return _tokenize_sft_datum(sample["system"], sample["prompt"], sample["task"], completion,
                                sample.get("sample_id", "?"), backend, max_seq_length, sample_weight=sample_weight)
 

@@ -9,6 +9,7 @@ import math
 from typing import Any
 
 from liars_agent.agents.prompt_builder import validate_action_decision
+from liars_agent.contracts import require_supported_contract
 from liars_agent.training.tinker_backend import ModelResponseError
 
 
@@ -168,8 +169,11 @@ def verify_saved_sampler(
             entry.update(raw_output=result.text, stop_reason=result.stop_reason)
             if result.stop_reason != "stop":
                 raise ValueError("Native action generation did not terminate normally.")
-            parsed = validate_action_decision(obs, result.text)
+            row_method = require_supported_contract(row, "trial action probe")
+            parsed = validate_action_decision(obs, result.text, method_version=row_method)
             entry.update(passed=True, chosen_action_id=parsed["chosen_action_id"])
+            if "p_bluff" in parsed:
+                entry["inline_p_bluff"] = parsed["p_bluff"]
         except (ValueError, ModelResponseError) as exc:
             entry["error"] = str(exc)
         report["action_checks"].append(entry)

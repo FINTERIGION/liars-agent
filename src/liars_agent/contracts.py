@@ -12,7 +12,10 @@ DECISION_SCHEMA_VERSION = "action_and_binary_belief_v2"
 
 V4_OBSERVATION_VERSION = "public_history_count_profile_v4"
 V4_TEACHER_VERSION = "calibrated_posterior_continuation_v4"
-SUPPORTED_METHOD_VERSIONS = ("v2", "adaptive_v4")
+V5_OBSERVATION_VERSION = "public_history_count_profile_v5"
+V5_TEACHER_VERSION = "calibrated_posterior_continuation_v5"
+V5_DECISION_SCHEMA_VERSION = "belief_coupled_action_and_binary_belief_v5"
+SUPPORTED_METHOD_VERSIONS = ("v2", "adaptive_v4", "adaptive_v5")
 
 
 def current_contract(method_version: str = "v2") -> dict[str, str]:
@@ -20,8 +23,10 @@ def current_contract(method_version: str = "v2") -> dict[str, str]:
     from liars_agent.agents.prompt_builder import (
         BELIEF_SYSTEM_PROMPT,
         BELIEF_SYSTEM_PROMPT_V4,
+        BELIEF_SYSTEM_PROMPT_V5,
         SYSTEM_PROMPT,
         SYSTEM_PROMPT_V4,
+        SYSTEM_PROMPT_V5,
     )
     if method_version == "v2":
         prompts = json.dumps([SYSTEM_PROMPT, BELIEF_SYSTEM_PROMPT], ensure_ascii=False)
@@ -39,6 +44,15 @@ def current_contract(method_version: str = "v2") -> dict[str, str]:
             "observation_version": V4_OBSERVATION_VERSION,
             "teacher_version": V4_TEACHER_VERSION,
             "decision_schema_version": DECISION_SCHEMA_VERSION,
+            "prompt_sha256": hashlib.sha256(prompts.encode()).hexdigest(),
+        }
+    if method_version == "adaptive_v5":
+        prompts = json.dumps([SYSTEM_PROMPT_V5, BELIEF_SYSTEM_PROMPT_V5], ensure_ascii=False)
+        return {
+            "rules_version": RULES_VERSION,
+            "observation_version": V5_OBSERVATION_VERSION,
+            "teacher_version": V5_TEACHER_VERSION,
+            "decision_schema_version": V5_DECISION_SCHEMA_VERSION,
             "prompt_sha256": hashlib.sha256(prompts.encode()).hexdigest(),
         }
     raise ValueError(f"Unsupported method_version: {method_version}")

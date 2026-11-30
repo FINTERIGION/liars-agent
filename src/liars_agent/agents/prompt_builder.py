@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 from typing import Any
 
 from liars_agent.engine.observation import PlayerObservation
@@ -14,6 +15,51 @@ BELIEF_SYSTEM_PROMPT = RULES_PROMPT + '\n\n任务：判断最近一手牌是否�
 V4_ADAPTATION_NOTE = "\n9. 完整历史模式下会提供各座位按声称张数（1张 / 2~3张）汇总的公开出牌、亮牌与质疑统计；请结合过往公开亮牌记录动态评估对手倾向，并兼顾当前存活人数与自身左轮风险。"
 SYSTEM_PROMPT_V4 = RULES_PROMPT + V4_ADAPTATION_NOTE + '\n\n仅输出一行 JSON，且只能包含 chosen_action_id 字段，例如 {"chosen_action_id":"A0"}。动作必须来自当前合法候选列表；不要输出概率、画像或解释。'
 BELIEF_SYSTEM_PROMPT_V4 = RULES_PROMPT + V4_ADAPTATION_NOTE + '\n\n任务：结合当前盘面与公开历史亮牌统计，判断最近一手牌是否含有假牌。仅回答一个数字标签：0 表示全部为真牌，1 表示至少一张假牌。不要输出动作、JSON、概率或解释。'
+
+V5_ADAPTATION_NOTE = (
+    "\n9. 完整历史模式下会提供各座位按声称张数（1张 / 2~3张）汇总的公开出牌、亮牌与质疑统计。"
+    "决策时必须先根据过往公开亮牌、容量先验与对手清牌压力客观评估上家本次出牌的诈唬概率 p_bluff，再结合存活人数、对手剩余手牌威胁、下家质疑倾向与自身左轮风险决定是否质疑或出牌；"
+    "切勿仅因手中有真牌就放过明显高频诈唬者，也勿在无真牌且对方大概率出真牌时盲目质疑。"
+)
+SYSTEM_PROMPT_V5 = (
+    RULES_PROMPT
+    + V5_ADAPTATION_NOTE
+    + '\n\n仅输出一行 JSON，严格按字段顺序包含 p_bluff 和 chosen_action_id 两个字段：'
+    + '有待应对声称时输出例如 {"p_bluff": 0.75, "chosen_action_id": "A0"}（p_bluff 为 0.00~1.00 的数值，建议按 0.05 步长）；'
+    + '无待应对声称（首位出牌）时输出例如 {"p_bluff": null, "chosen_action_id": "A1"}。'
+    + '动作必须来自当前合法候选列表；不要输出额外字段或解释。'
+)
+BELIEF_SYSTEM_PROMPT_V5 = (
+    RULES_PROMPT
+    + V5_ADAPTATION_NOTE
+    + '\n\n任务：结合当前盘面与公开历史亮牌统计，判断最近一手牌是否含有假牌。仅回答一个数字标签：0 表示全部为真牌，1 表示至少一张假牌。不要输出动作、JSON、概率或解释。'
+)
+
+
+def quantize_bluff_prob(prob: float | None) -> float | None:
+    """Quantize a bluff probability to a clean 0.05 grid in [0.0, 1.0]."""
+    if prob is None:
+        return None
+    val = float(prob)
+    if not math.isfinite(val):
+        raise ValueError("Bluff probability must be finite.")
+    clamped = min(1.0, max(0.0, val))
+    return round(round(clamped * 20.0) / 20.0, 2)
+
+
+def format_action_completion(
+    action_id: str,
+    *,
+    method_version: str = "v2",
+    p_bluff: float | None = None,
+) -> str:
+    """Build canonical single-line action JSON for the requested method version."""
+    if method_version == "adaptive_v5":
+        return json.dumps(
+            {"p_bluff": quantize_bluff_prob(p_bluff), "chosen_action_id": action_id},
+            ensure_ascii=False,
+        )
+    return json.dumps({"chosen_action_id": action_id}, ensure_ascii=False)
 
 
 def _event_text(event: Any) -> str:
@@ -56,12 +102,23 @@ def render_observation(obs: PlayerObservation, *, include_count_profile: bool = 
     return "\n".join(lines)
 
 
-def build_user_prompt(obs: PlayerObservation, *, include_count_profile: bool = False) -> str:
+def build_user_prompt(
+    obs: PlayerObservation,
+    *,
+    include_count_profile: bool = False,
+    belief_coupled: bool = False,
+) -> str:
     lines = [render_observation(obs, include_count_profile=include_count_profile), "可选合法候选动作:"]
     for action in obs.legal_actions:
         detail = "CHALLENGE (质疑上家出牌)" if action.action_type == "CHALLENGE" else f"PLAY {list(action.cards)} (声称打出 {len(action.cards)} 张 {obs.target_rank})"
         lines.append(f"  - {action.action_id}: {detail}")
-    lines.append('仅输出 {"chosen_action_id":"合法动作ID"}:')
+    if belief_coupled:
+        if obs.last_claim is not None:
+            lines.append('请先评估上家本次出牌的诈唬概率 p_bluff（0.00~1.00），再据此选择最优动作，仅输出 {"p_bluff":概率,"chosen_action_id":"合法动作ID"}:')
+        else:
+            lines.append('当前无待应对声称，请将 p_bluff 设为 null，仅输出 {"p_bluff":null,"chosen_action_id":"合法动作ID"}:')
+    else:
+        lines.append('仅输出 {"chosen_action_id":"合法动作ID"}:')
     return "\n".join(lines)
 
 
@@ -75,6 +132,8 @@ def build_bluff_user_prompt(obs: PlayerObservation, *, include_count_profile: bo
 
 
 def action_prompt_for_method(obs: PlayerObservation, method_version: str = "v2") -> tuple[str, str]:
+    if method_version == "adaptive_v5":
+        return SYSTEM_PROMPT_V5, build_user_prompt(obs, include_count_profile=True, belief_coupled=True)
     if method_version == "adaptive_v4":
         return SYSTEM_PROMPT_V4, build_user_prompt(obs, include_count_profile=True)
     if method_version == "v2":
@@ -83,6 +142,8 @@ def action_prompt_for_method(obs: PlayerObservation, method_version: str = "v2")
 
 
 def belief_prompt_for_method(obs: PlayerObservation, method_version: str = "v2") -> tuple[str, str]:
+    if method_version == "adaptive_v5":
+        return BELIEF_SYSTEM_PROMPT_V5, build_bluff_user_prompt(obs, include_count_profile=True)
     if method_version == "adaptive_v4":
         return BELIEF_SYSTEM_PROMPT_V4, build_bluff_user_prompt(obs, include_count_profile=True)
     if method_version == "v2":
@@ -99,7 +160,12 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
-def validate_action_decision(obs: PlayerObservation, completion: str) -> dict[str, str]:
+def validate_action_decision(
+    obs: PlayerObservation,
+    completion: str,
+    *,
+    method_version: str | None = None,
+) -> dict[str, Any]:
     """Strict shared validator for supervised targets and model inference."""
     if not isinstance(completion, str):
         raise ValueError("Action completion must be a JSON string.")
@@ -107,18 +173,36 @@ def validate_action_decision(obs: PlayerObservation, completion: str) -> dict[st
         parsed = json.loads(completion, object_pairs_hook=_unique_object)
     except (json.JSONDecodeError, ValueError) as exc:
         raise ValueError("Action output must be one strict JSON object.") from exc
-    if not isinstance(parsed, dict) or set(parsed) != {"chosen_action_id"}:
-        raise ValueError("Action output must contain only chosen_action_id.")
+    if not isinstance(parsed, dict):
+        raise ValueError("Action output must be a JSON object.")
+    if method_version == "adaptive_v5":
+        if list(parsed.keys()) != ["p_bluff", "chosen_action_id"]:
+            raise ValueError("adaptive_v5 action output must contain p_bluff followed by chosen_action_id.")
+        p_bluff = parsed["p_bluff"]
+        if obs.last_claim is None:
+            if p_bluff is not None:
+                raise ValueError("adaptive_v5 p_bluff must be null when there is no pending claim.")
+        else:
+            if type(p_bluff) not in (int, float) or not math.isfinite(float(p_bluff)) or not 0.0 <= float(p_bluff) <= 1.0:
+                raise ValueError("adaptive_v5 p_bluff must be a finite number in [0, 1] when a claim is pending.")
+            parsed["p_bluff"] = float(p_bluff)
+    else:
+        if set(parsed) != {"chosen_action_id"}:
+            raise ValueError("Action output must contain only chosen_action_id.")
     action_id = parsed["chosen_action_id"]
     if not isinstance(action_id, str) or action_id not in {a.action_id for a in obs.legal_actions}:
         raise ValueError("Model chose an unavailable action ID.")
     return parsed
 
 
-def parse_llm_decision_json(raw_text: str) -> dict[str, Any] | None:
+def parse_llm_decision_json(raw_text: str, *, method_version: str | None = None) -> dict[str, Any] | None:
     """Legacy syntax-only parser; validation requires validate_action_decision."""
     try:
         parsed = json.loads(raw_text, object_pairs_hook=_unique_object)
-        return parsed if isinstance(parsed, dict) and set(parsed) == {"chosen_action_id"} else None
+        if not isinstance(parsed, dict):
+            return None
+        if method_version == "adaptive_v5":
+            return parsed if list(parsed.keys()) == ["p_bluff", "chosen_action_id"] else None
+        return parsed if set(parsed) == {"chosen_action_id"} else None
     except (ValueError, TypeError):
         return None
