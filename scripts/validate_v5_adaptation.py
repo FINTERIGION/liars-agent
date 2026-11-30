@@ -83,10 +83,16 @@ def _auc(preds: Sequence[float], labels: Sequence[int]) -> float | None:
 
 
 def _fit_v5_posterior(num_games: int = 120, seed: int = 20261130) -> CalibratedPosteriorBelief:
-    replays = generate_adaptive_v5_replays(num_games, base_seed=seed, archetypes=V5_TRAIN_ARCHETYPES)
+    replays = generate_adaptive_v5_replays(
+        num_games, base_seed=seed, archetypes=V5_TRAIN_ARCHETYPES, switcher_seat_prob=0.15
+    )
     belief_rows = extract_v5_belief_samples(replays, target_samples=num_games * 15, seed=seed)
     pairs = [(PlayerObservation.from_dict(r["observation"]), int(r["label"])) for r in belief_rows]
-    cal = CalibratedPosteriorBelief(archetypes=V5_TRAIN_ARCHETYPES)
+    cal = CalibratedPosteriorBelief(
+        archetypes=V5_TRAIN_ARCHETYPES,
+        recency_decay=0.75,
+        recency_weighted_shrinkage=True,
+    )
     cal.fit(pairs, monotonic_reveals=True)
     return cal
 
@@ -102,14 +108,20 @@ def _v4_teacher_worker(args: tuple[int, int, int, int]) -> list[dict[str, Any]]:
 
 def _v5_teacher_worker(args: tuple[int, int, int, int, list[float]]) -> list[dict[str, Any]]:
     idx, games, target, rollouts, weights = args
-    cal = CalibratedPosteriorBelief(archetypes=V5_TRAIN_ARCHETYPES)
+    cal = CalibratedPosteriorBelief(
+        archetypes=V5_TRAIN_ARCHETYPES,
+        recency_decay=0.75,
+        recency_weighted_shrinkage=True,
+    )
     cal.weights = list(weights)
-    replays = generate_adaptive_v5_replays(games, base_seed=2000 + idx * 97)
+    replays = generate_adaptive_v5_replays(games, base_seed=2000 + idx * 97, switcher_seat_prob=0.15)
     return extract_v5_action_samples(
         replays,
         target_samples=target,
         belief_fn=cal.predict,
         archetypes=V5_TRAIN_ARCHETYPES,
+        recency_decay=0.75,
+        recency_weighted_shrinkage=True,
         num_rollouts=rollouts,
         margin=0.04,
         seed=200 + idx,
@@ -382,20 +394,34 @@ def main() -> None:
     print("[2/4] Auditing v4 vs v5 counterfactual flip behavior...", flush=True)
     v4_cf, _ = build_v4_counterfactual_train_samples(16, belief_fn=v4_cal.predict, seed=42, num_rollouts=args.rollouts)
     v5_cf, _ = build_v5_counterfactual_train_samples(
-        24, belief_fn=v5_cal.predict, archetypes=V5_TRAIN_ARCHETYPES, seed=42, num_rollouts=args.rollouts
+        40,
+        belief_fn=v5_cal.predict,
+        archetypes=V5_TRAIN_ARCHETYPES,
+        recency_decay=v5_cal.recency_decay,
+        recency_weighted_shrinkage=v5_cal.recency_weighted_shrinkage,
+        seed=42,
+        num_rollouts=args.rollouts,
     )
-    # Count exact pair action flips on truth>=1 counterfactual pairs in v5
-    cf_truth_pairs = 0
-    cf_truth_flips = 0
+    # Count exact pair action flips on truth>=1, midgame_switch delta_p, and next_seat flips in v5
+    cf_truth_pairs = cf_truth_flips = 0
+    cf_switch_dps: list[float] = []
+    cf_next_pairs = cf_next_flips = 0
     for i in range(0, len(v5_cf), 2):
         r0, r1 = v5_cf[i], v5_cf[i + 1]
-        if r0.get("decision_regime") != "cf_truth_challenge_flip":
-            continue
-        cf_truth_pairs += 1
+        reg = r0.get("decision_regime")
         a0 = json.loads(r0["completion"])["chosen_action_id"]
         a1 = json.loads(r1["completion"])["chosen_action_id"]
-        if a0 != "A0" and a1 == "A0":
-            cf_truth_flips += 1
+        if reg == "cf_truth_challenge_flip":
+            cf_truth_pairs += 1
+            if a0 != "A0" and a1 == "A0":
+                cf_truth_flips += 1
+        elif reg == "cf_midgame_switch":
+            if r0.get("teacher_p_bluff") is not None and r1.get("teacher_p_bluff") is not None:
+                cf_switch_dps.append(float(r0["teacher_p_bluff"]) - float(r1["teacher_p_bluff"]))
+        elif reg == "cf_next_seat_exploit":
+            cf_next_pairs += 1
+            if a0 != a1:
+                cf_next_flips += 1
 
     print("[3/4] Running zero-API head-to-head arenas (human-style pressure & v5 unseen pool)...", flush=True)
     human_pressure_opps = [
@@ -429,6 +455,8 @@ def main() -> None:
             "v4": _summarize_teacher_rows(v4_cf, v4_cal.predict),
             "v5": _summarize_teacher_rows(v5_cf, v5_cal.predict),
             "v5_truth_ge1_pair_flips": f"{cf_truth_flips}/{cf_truth_pairs}",
+            "v5_midgame_switch_mean_dp": round(sum(cf_switch_dps) / len(cf_switch_dps), 4) if cf_switch_dps else None,
+            "v5_next_seat_pair_flips": f"{cf_next_flips}/{cf_next_pairs}",
         },
         "arena_human_style_pressure": {"v4": arena_human_v4, "v5": arena_human_v5},
         "arena_unseen_v5_pool": {"v4": arena_unseen_v4, "v5": arena_unseen_v5},

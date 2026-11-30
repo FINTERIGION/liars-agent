@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import random
 from typing import Any
@@ -310,6 +311,80 @@ def compute_belief_calibration(
     result = compute_probability_calibration(probabilities, labels, num_bins)
     result.update({"belief_source": belief_source, "source_counts": source_counts,
                    "action_fallbacks": action_fallbacks, "population": "on_policy_decisions"})
+    return result
+
+
+def _binary_roc_auc(pairs: list[tuple[float, int]]) -> float | None:
+    """Compute exact Mann-Whitney ROC-AUC over `(probability, binary_label)` pairs."""
+    pos = [p for p, y in pairs if y == 1]
+    neg = [p for p, y in pairs if y == 0]
+    if not pos or not neg:
+        return None
+    wins = 0.0
+    for pp in pos:
+        for pn in neg:
+            if pp > pn:
+                wins += 1.0
+            elif pp == pn:
+                wins += 0.5
+    return wins / (len(pos) * len(neg))
+
+
+def _extract_valid_prob(value: Any) -> float | None:
+    if type(value) not in (int, float):
+        return None
+    fval = float(value)
+    if not math.isfinite(fval) or not 0.0 <= fval <= 1.0:
+        return None
+    return fval
+
+
+def compute_inline_belief_calibration(
+    replay_dicts: list[dict[str, Any]],
+    target_agent_name: str,
+    num_bins: int = 5,
+) -> dict[str, Any]:
+    """Score adaptive_v5 inline `p_bluff` predictions against true pending-claim outcomes.
+
+    Uses the exact same denominator (`actor_seat in seats and pending_claim_was_bluff is not None`)
+    as `compute_belief_calibration`, rejects `was_fallback=True`, and defensively parses both
+    `belief_source == 'model_inline'` and `raw_output` JSON without ever raising on malformed output.
+    """
+    probabilities: list[float | None] = []
+    labels: list[bool] = []
+    valid_pairs: list[tuple[float, int]] = []
+    action_fallbacks = 0
+    for bundle in replay_dicts:
+        seats = {i for i, name in enumerate(bundle.get("seat_agent_names", [])) if name == target_agent_name}
+        for step in bundle.get("steps", []):
+            if step["actor_seat"] not in seats or step.get("pending_claim_was_bluff") is None:
+                continue
+            record = step.get("decision_record", {})
+            was_fb = bool(record.get("was_fallback"))
+            action_fallbacks += int(was_fb)
+            prob: float | None = None
+            if not was_fb:
+                if record.get("belief_source") == "model_inline":
+                    prob = _extract_valid_prob(record.get("belief_bluff_prob"))
+                if prob is None and isinstance(record.get("raw_output"), str):
+                    try:
+                        parsed = json.loads(record["raw_output"].strip())
+                    except (ValueError, TypeError):
+                        parsed = None
+                    if isinstance(parsed, dict) and "p_bluff" in parsed:
+                        prob = _extract_valid_prob(parsed["p_bluff"])
+            label = bool(step["pending_claim_was_bluff"])
+            probabilities.append(prob)
+            labels.append(label)
+            if prob is not None:
+                valid_pairs.append((prob, int(label)))
+    result = compute_probability_calibration(probabilities, labels, num_bins)
+    result.update({
+        "roc_auc": _binary_roc_auc(valid_pairs),
+        "belief_source": "model_inline",
+        "action_fallbacks": action_fallbacks,
+        "population": "on_policy_decisions",
+    })
     return result
 
 

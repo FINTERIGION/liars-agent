@@ -27,6 +27,7 @@ MODEL_LABELS = {"zero_shot": "Qwen3.5-9B Zero-shot", "small_classifier": "Small 
                 "rule_counter": "Card counter", "lora_sft": "Qwen3.5-9B SFT", "lora_rs": "Qwen3.5-9B RS"}
 OPTIONAL_MODEL_LABELS = {"lora_rl": "Qwen3.5-9B RL", "lora_rl_v2": "Qwen3.5-9B RL v2"}
 ALL_MODEL_LABELS = {**MODEL_LABELS, **OPTIONAL_MODEL_LABELS}
+V5_DEFAULT_MODEL_KEYS = ("zero_shot", "small_classifier", "rule_counter", "lora_sft", "lora_rl")
 DEFAULT_RL_CONFIG = {
     "loss_fn": "ppo",
     "num_steps": 30,
@@ -102,6 +103,7 @@ DEFAULT_RL_V5_CONFIG = {
     "belief_aux_batch_size": 8,
     "belief_aux_weight": 0.25,
     "on_policy_belief_ratio": 0.25,
+    "belief_reward_scale": 0.50,
     "human_style_opponent_prob": 0.25,
     "posterior_opponent_prob": 0.20,
     "switcher_opponent_prob": 0.15,
@@ -475,6 +477,7 @@ def _generate_v5_replay_batch(job: tuple) -> dict:
             games,
             seed,
             adaptive_seat_prob=float(ds.get("adaptive_seat_prob", 0.20)),
+            switcher_seat_prob=float(ds.get("switcher_seat_prob", 0.15)),
         )
         save_replays_jsonl(replays, replay_path)
         replays = [r.to_dict() for r in replays]
@@ -517,6 +520,8 @@ def _extract_v5_action_batch(job: tuple) -> dict:
         target,
         belief_fn=calibrated.predict,
         archetypes=calibrated.archetypes,
+        recency_decay=calibrated.recency_decay,
+        recency_weighted_shrinkage=calibrated.recency_weighted_shrinkage,
         num_rollouts=int(ds["rollout_trajectories_per_state"]),
         margin=float(ds["min_advantage_margin"]),
         seed=seed,
@@ -589,7 +594,11 @@ def generate_adaptive_v5_data(config: dict, output: Path) -> dict:
                     train_belief_pairs.append((PlayerObservation.from_dict(row["observation"]), int(row["label"])))
         if not train_belief_pairs:
             raise ValueError("No train-split belief samples available to fit v5 calibrated posterior.")
-        calibrated = CalibratedPosteriorBelief(archetypes=V5_TRAIN_ARCHETYPES)
+        calibrated = CalibratedPosteriorBelief(
+            archetypes=V5_TRAIN_ARCHETYPES,
+            recency_decay=float(ds.get("posterior_recency_decay", 0.75)),
+            recency_weighted_shrinkage=bool(ds.get("posterior_recency_weighted_shrinkage", True)),
+        )
         calibrated.fit(train_belief_pairs, monotonic_reveals=True)
         calibrated.save(posterior_path, method_version="adaptive_v5")
 
@@ -632,6 +641,8 @@ def generate_adaptive_v5_data(config: dict, output: Path) -> dict:
         cf_pairs,
         belief_fn=calibrated.predict,
         archetypes=calibrated.archetypes,
+        recency_decay=calibrated.recency_decay,
+        recency_weighted_shrinkage=calibrated.recency_weighted_shrinkage,
         seed=int(config["seed"]),
         num_rollouts=int(ds["rollout_trajectories_per_state"]),
         action_supervision_policy=config["training"].get("action_supervision"),
@@ -1172,11 +1183,14 @@ def train_rl(config: dict, output: Path, backend, *, variant: str = "rl") -> dic
         from liars_agent.training.adaptive_teacher import CalibratedPosteriorBelief, PosteriorAdaptiveBotV5
 
         post_path = output / "models/v5_calibrated_posterior.json"
-        cal_belief_fn = (
-            CalibratedPosteriorBelief.load(post_path, method_version="adaptive_v5").predict
+        cal_post = (
+            CalibratedPosteriorBelief.load(post_path, method_version="adaptive_v5")
             if post_path.exists()
             else None
         )
+        cal_belief_fn = cal_post.predict if cal_post is not None else None
+        cal_decay = cal_post.recency_decay if cal_post is not None else 0.75
+        cal_rw = cal_post.recency_weighted_shrinkage if cal_post is not None else True
         human_style_specs = (JUNK_DUMPER_CLEARER, TEMPO_TRUTH_CLEARER)
         self_play_samplers: list[str] = [str(sft_meta["sampler_path"])]
 
@@ -1200,7 +1214,11 @@ def train_rl(config: dict, output: Path, backend, *, variant: str = "rl") -> dic
                     hspec = rng.choice(human_style_specs)
                     makers.append(lambda s, sp=hspec: ParameterizedArchetypeBot(sp, seed=s))
                 elif posterior_opp_prob > 0 and u < c2:
-                    makers.append(lambda s, bfn=cal_belief_fn: PosteriorAdaptiveBotV5(seed=s, belief_fn=bfn))
+                    makers.append(
+                        lambda s, bfn=cal_belief_fn, rd=cal_decay, rw=cal_rw: PosteriorAdaptiveBotV5(
+                            seed=s, recency_decay=rd, recency_weighted_shrinkage=rw, belief_fn=bfn
+                        )
+                    )
                 elif switcher_opp_prob > 0 and u < c3:
                     early_spec, late_spec = rng.sample(V5_TRAIN_ARCHETYPES, 2)
                     sw_round = rng.choice((3, 4, 5))
@@ -1222,7 +1240,9 @@ def train_rl(config: dict, output: Path, backend, *, variant: str = "rl") -> dic
             rng = random.Random(block_seed)
             early_spec, late_spec = rng.sample(V5_TRAIN_ARCHETYPES, 2)
             makers = [
-                lambda s, bfn=cal_belief_fn: PosteriorAdaptiveBotV5(seed=s, belief_fn=bfn),
+                lambda s, bfn=cal_belief_fn, rd=cal_decay, rw=cal_rw: PosteriorAdaptiveBotV5(
+                    seed=s, recency_decay=rd, recency_weighted_shrinkage=rw, belief_fn=bfn
+                ),
                 lambda s: ParameterizedArchetypeBot(JUNK_DUMPER_CLEARER, seed=s),
                 lambda s, e=early_spec, l=late_spec: MidGameSwitcherBot(e, l, switch_round=4, seed=s),
             ]
@@ -1313,6 +1333,7 @@ def train_rl(config: dict, output: Path, backend, *, variant: str = "rl") -> dic
         belief_aux_batch_size=int(rl_cfg["belief_aux_batch_size"]),
         belief_aux_weight=float(rl_cfg["belief_aux_weight"]),
         on_policy_belief_ratio=float(rl_cfg["on_policy_belief_ratio"]),
+        belief_reward_scale=float(rl_cfg.get("belief_reward_scale", 0.0)),
         rollout_workers=int(rl_cfg["rollout_workers"]),
         eval_every_steps=int(rl_cfg["eval_every_steps"]),
         eval_blocks=int(rl_cfg["eval_blocks"]),
@@ -1476,6 +1497,8 @@ def generate_rs_data(config: dict, output: Path, backend) -> dict:
                     archetypes=v5_calibrated.archetypes,
                     num_rollouts=rs["rollouts_per_candidate"],
                     rollout_seed=_derive_seed(config["seed"], "rs_teacher", index, obs.round_id, obs.step_id),
+                    recency_decay=v5_calibrated.recency_decay,
+                    recency_weighted_shrinkage=v5_calibrated.recency_weighted_shrinkage,
                     belief_fn=v5_calibrated.predict,
                     candidate_actions=list(candidates.values()),
                     win_weight=float(ds_cfg.get("teacher_win_weight", 0.70)),
@@ -1703,7 +1726,7 @@ def evaluate_endgames(config: dict, output: Path, backend, model_keys: list[str]
 def evaluate(config: dict, output: Path, backend, model_keys: list[str]) -> dict:
     from liars_agent.evaluation.duplicate_runner import run_duplicate_evaluation
     from liars_agent.evaluation.metrics import (compute_behavioral_profile, compute_belief_calibration,
-        compute_risk_and_hand_stratified_diagnosis, compute_paired_bootstrap_ci)
+        compute_inline_belief_calibration, compute_risk_and_hand_stratified_diagnosis, compute_paired_bootstrap_ci)
     mv = config_method_version(config)
     results = {}
     for pool in ("seen", "unseen"):
@@ -1738,6 +1761,8 @@ def evaluate(config: dict, output: Path, backend, model_keys: list[str]) -> dict
             data["profile"] = compute_behavioral_profile(replay_dicts, result.agent_name)
             data["calibration"] = compute_belief_calibration(replay_dicts, result.agent_name,
                 belief_source={"small_classifier": "classifier", "rule_counter": "heuristic"}.get(key, "model"))
+            if mv == "adaptive_v5" and key not in ("small_classifier", "rule_counter"):
+                data["inline_calibration"] = compute_inline_belief_calibration(replay_dicts, result.agent_name)
             data["stratified"] = compute_risk_and_hand_stratified_diagnosis(replay_dicts, result.agent_name)
             save_replays_jsonl(result.replays, replay_path)
             write_json(target, data)
@@ -1779,7 +1804,9 @@ def evaluate(config: dict, output: Path, backend, model_keys: list[str]) -> dict
                     "challenge_hit_rate": data["profile"]["denominators"]["challenge_hit_rate"]}})
     frozen = evaluate_frozen_beliefs(config, output, backend, model_keys)
     endgames = evaluate_endgames(config, output, backend, model_keys)
-    summary = {"contract": current_contract(mv), "frozen_belief": frozen, "endgame_diagnostics": endgames, "status": "complete" if set(model_keys) == set(MODEL_LABELS) else "selected_models_only",
+    expected_complete_keys = set(V5_DEFAULT_MODEL_KEYS) if mv == "adaptive_v5" else set(MODEL_LABELS)
+    summary = {"contract": current_contract(mv), "frozen_belief": frozen, "endgame_diagnostics": endgames,
+               "status": "complete" if set(model_keys) == expected_complete_keys else "selected_models_only",
                "models_evaluated": model_keys, "results": results, "paired_bootstrap_tests": paired,
                "history_ablation": ablations, "config": config,
                "dataset_and_training": read_json(output / "dataset/data_summary.json")}
@@ -1899,12 +1926,18 @@ def run_pipeline(config: dict, output: Path, stage: str = "all", model_keys: lis
         raise ValueError("This output directory belongs to a different configuration; choose a new directory.")
     validate_run_artifacts(output, action_supervision_policy=policy, method_version=mv)
     write_json(snapshot, config)
-    model_keys = model_keys or (list(MODEL_LABELS) if stage != "local" else ["small_classifier", "rule_counter"])
+    default_model_keys = list(V5_DEFAULT_MODEL_KEYS) if mv == "adaptive_v5" else list(MODEL_LABELS)
+    model_keys = model_keys or (default_model_keys if stage != "local" else ["small_classifier", "rule_counter"])
     if any(key not in ALL_MODEL_LABELS for key in model_keys):
         raise ValueError(f"Unknown model; choose from {list(ALL_MODEL_LABELS)}")
     if stage == "local" and set(model_keys) - {"small_classifier", "rule_counter"}:
         raise ValueError("The local stage only supports small_classifier and rule_counter; it never calls Tinker.")
-    sequence = ["data", "sft_trial", "sft", "rs", "evaluate", "figures"] if stage == "all" else (["data", "evaluate", "figures"] if stage == "local" else [stage])
+    all_sequence = (
+        ["data", "sft_trial", "sft", "rl", "evaluate", "figures"]
+        if mv == "adaptive_v5"
+        else ["data", "sft_trial", "sft", "rs", "evaluate", "figures"]
+    )
+    sequence = all_sequence if stage == "all" else (["data", "evaluate", "figures"] if stage == "local" else [stage])
     backend = None
     status_path = output / "run_status.json"
     status = read_json(status_path) if status_path.exists() else {"stages": {}, "real_experiments": "pending"}
@@ -1964,9 +1997,11 @@ def run_pipeline(config: dict, output: Path, stage: str = "all", model_keys: lis
             ui_config[key] = str(output / relative)
     (output / "ui_models.yaml").write_text(yaml.safe_dump(ui_config, allow_unicode=True), encoding="utf-8")
     status["real_experiments"] = "pending"
-    if all(status["stages"].get(s) == "complete" for s in ("sft", "rs", "evaluate")):
+    required_stages = ("sft", "rl", "evaluate") if mv == "adaptive_v5" else ("sft", "rs", "evaluate")
+    expected_complete_keys = set(V5_DEFAULT_MODEL_KEYS) if mv == "adaptive_v5" else set(MODEL_LABELS)
+    if all(status["stages"].get(s) == "complete" for s in required_stages):
         evaluated = read_json(output / "experiment_summary.json")["models_evaluated"]
-        if set(evaluated) == set(MODEL_LABELS):
+        if set(evaluated) == expected_complete_keys:
             status["real_experiments"] = "complete"
     write_json(status_path, status)
     return status

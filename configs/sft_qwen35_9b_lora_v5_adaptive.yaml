@@ -18,6 +18,9 @@ dataset:
   teacher_win_weight: 0.70
   teacher_challenge_hit_weight: 0.15
   adaptive_seat_prob: 0.20
+  switcher_seat_prob: 0.15
+  posterior_recency_decay: 0.75
+  posterior_recency_weighted_shrinkage: true
   counterfactual_train_pairs: 400
   split_by: game_id
   train_ratio: 0.8
@@ -84,6 +87,7 @@ rl:
   belief_aux_batch_size: 8
   belief_aux_weight: 0.25
   on_policy_belief_ratio: 0.25
+  belief_reward_scale: 0.50
   human_style_opponent_prob: 0.25
   posterior_opponent_prob: 0.20
   switcher_opponent_prob: 0.15

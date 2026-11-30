@@ -2,7 +2,8 @@
 
 > **分支**：`feat/adaptive-v5`  
 > **日期**：2026-11-30  
-> **目的**：归档 15 局真人对战（v4）暴露的核心行为缺陷、已落地的 `adaptive_v5` 基础框架，以及在全项目代码审阅与前沿 RL 论文调研后确立的 **10 项待修复/优化问题与最终解决方案**。
+> **状态**：`adaptive_v5` 最终完整解决方案（v3.1）已完成代码落地与零 API 全套验证（待付费数据生成 / Tinker 训练确认）。  
+> **目的**：归档 15 局真人对战（v4）暴露的核心行为缺陷、`adaptive_v5` 完整架构与 10 项全项目审阅 + 论文调研修复明细、UI 旧版规则基线标注，以及零 API 本地验证结果。
 
 ---
 
@@ -46,100 +47,44 @@
 
 ---
 
-## 三、全项目审阅 & 前沿论文调研梳理的 10 项待修复/优化问题与解决方案
+## 三、全项目审阅 & 前沿论文调研已落地的完整修复清单（v3.1）
 
-在正式运行全量 v5 数据生成和 Tinker 付费训练前，全项目代码审阅与 2024–2026 年前沿 RL 论文调研（MIT RLCR `arXiv:2507.16806`、NVIDIA GDPO `arXiv:2601.05242`、MRTPO `arXiv:2610.21439`、CalibSFT、`arXiv:2608.28482`、POMDP 梯度干扰研究 `arXiv:2404.14416`、NeurIPS Turn-Level RL `arXiv:2505.11821`、SPIRAL `arXiv:2506.24119`）定位出以下 **10 项必须/强烈建议落地的问题与方案**：
+全项目代码审阅与 2024–2026 年前沿 RL / 多人不完全信息博弈论文调研（MIT *RLCR* `arXiv:2507.16806`、NVIDIA *GDPO* `arXiv:2601.05242`、*MRTPO* `arXiv:2610.21439`、*How Proper Scoring Rules Shape LLM Forecasting* `arXiv:2608.28482`、*CalibSFT*、*POMDP Gradient Interference* `arXiv:2404.14416`、NeurIPS *Turn-Level RL* `arXiv:2505.11821`、*SPIRAL* `arXiv:2506.24119`、*StratFormer*、*TAO / OMIS*、*Safe Opponent Exploitation* `arXiv:2307.12338`）确立的全部 **5 大模块（10 项修复 + 非最优/局中变脸自适应增强 + UI 旧基线标注）** 均已在 `feat/adaptive-v5` 分支落地：
 
-### 🔴 一、核心必改项（4 项）
+### 1. 模块 A：上下文看人习惯焦点（`adaptive_opponents.py`, `prompt_builder.py`, `adaptive_teacher.py`）
+- 扩展 `extract_count_conditioned_profile(obs, recent_window=3)`（保留全部旧字段不变），新增按每小局最后一次 `PLAY`（最大 `step_id`）匹配的纯公开统计 `clear_reveals` / `clear_bluffs`。
+- 新增 `adaptive_v5` 专属函数 `render_v5_habit_focus(obs)`，仅在 `adaptive_v5` 且 `ablation_mode == "full"` 时追加 2 行 100% 公开的焦点摘要：
+  - **【上家习惯焦点】**：多张占比、分桶亮牌、近 3 次亮牌、清牌亮牌真假；
+  - **【下家质疑焦点】**：下一位仍有手牌的存活下家主动质疑总计（对 1 张 / 对 2~3 张 / 命中数）。
+- 统一将 `make_v5_action_sample` / `extract_v5_belief_samples` 接入 `action_prompt_for_method` / `belief_prompt_for_method`，保证全链路 prompt 字节一致且 `v2` / `adaptive_v4` 零改动。
 
-#### 1. 【看人习惯闭环】输入端缺少“关键对手习惯焦点”及两项真人核心习惯
-- **位置**：`src/liars_agent/agents/prompt_builder.py`、`src/liars_agent/training/adaptive_opponents.py`
-- **问题**：
-  - 当前 `render_count_conditioned_summary` 仅将 4 个座位平铺列出，未明确标出谁是当前待回应的**上家**、谁是接下来可能抓自己的**下家**。
-  - 缺少真人博弈极关键的两项公开习惯：**最近 3 次亮牌记录（捕捉局中变脸）**、**打光手牌清牌时的亮牌真假记录**。
-- **解决方案**：
-  - 严格保持 `v2`/`adaptive_v4` 原格式不变；仅在 `adaptive_v5` 完整历史模式（`ablation_mode == "full"`）的 `render_observation` 中新增 2 行紧凑的**“关键对手习惯焦点”**（100% 公开信息，零泄露）：
-    - **【上家习惯焦点】**：多张出牌占比、1 张 / 2~3 张亮牌诈唬率、近 3 次亮牌记录、清牌亮牌真假统计；
-    - **【下家质疑焦点】**：下一位仍有手牌的存活下家对 1 张 vs 2~3 张的主动质疑率与命中数。
-  - 让模型在最终决策时显式融合 **（1）之前人的出牌/质疑习惯 +（2）前半句刚估出的 `p_bluff` +（3）当前手牌与枪膛生死局势**。
+### 2. 模块 B：非最优有限理性对手池修复与亮牌似然校准（P0-1 & P1-6，`adaptive_opponents.py`）
+- **保留历史标尺不动**：`agents/base.py:estimate_heuristic_bluff_belief` 与经典 `agents/rule_bots.py` 严格不变，保证历史 v2/v3 成绩与旧单测 100% 可复现；同步在 `ui/app.py` 将 `honest_conservative` 等 5 个旧规则对手显式标注为 `(旧版v2/v3规则基线)`。
+- **彻底修复 `ParameterizedArchetypeBot.select_action`（P0-1）**：保留强质与 `hand_capacity_prior <= 0.0`（数学必假 100% 必质疑）；正常局面采用精确无偏超几何期望 `_REF_CAP_BY_HAND_AND_COUNT` + 原型自身 `single_challenge_base` / `multi_challenge_base` + 零均值手牌微调计算平滑质疑概率，彻底消除 15/16 原型对 2~3 张 100% 无脑质疑缺陷。
+- **400 局仿真校准全部 19 类 `ArchetypeSpec.obs_p_*`（P1-6）**：将公开出牌/质疑与**被亮牌（revealed）**诈唬率对齐实测分布，且验证冻结 `v4_calibrated_posterior.json` 在 15 局只读真人审计集上无退化（AUC `0.5452 -> 0.5464`）。
 
-#### 2. 【P0-1 · 最极端缺陷】16 类陪练原型中有 15 类对 2~3 张牌都是 100% 无脑必质疑
-- **位置**：`src/liars_agent/agents/base.py:66-77`、`src/liars_agent/training/adaptive_opponents.py:427-458`
-- **问题（120 局实测）**：
-  - `estimate_heuristic_bluff_belief` 硬编码 `voluntary = {1: 0.36, 2: 0.72, 3: 0.86}`，导致 2 张牌最低 `0.748`（中位数 `0.802`）、3 张牌最低 `0.920`（中位数 `0.960`）。
-  - 16 类 `ParameterizedArchetypeBot` 中有 **15 类对 2 张和 3 张牌的实际质疑率均为 100.0%**（包括设定 `multi_challenge_base=0.14` 的 `junk_dumper_clearer`）；`single_hunter` 甚至对 1/2/3 张全部 100% 无脑必质疑。
-  - 这使得训练环境里任何 2~3 张诈唬都是 100% 自杀，彻底废掉了 AI 的多张诈唬与“看下家质疑习惯切打法”的能力。
-- **解决方案**：
-  - 保留 `agents/base.py:estimate_heuristic_bluff_belief` 与 `agents/rule_bots.py` 不动（保证 legacy `v2/v3` 规则基线与历史单测 100% 兼容）。
-  - 修改 `ParameterizedArchetypeBot.select_action`：
-    - `hand_capacity_prior <= 0.0`（数学必假）仍 100% 必质疑；
-    - 正常情况使用按 `(claimer_hand_before, claimed_count)` 预计算的零漂移均匀参考容量表 `_REF_CAP_BY_HAND_AND_COUNT` + 原型自身 `single_challenge_base` / `multi_challenge_base` + 零均值中心化的手牌真牌微调（`+0.08 if not truthful else -0.02`）计算平滑质疑概率 `p_ch`。
-    - 250 局预演已证实：平均质疑率漂移收紧至 `0.038 / 0.031`，`paranoid_sheriff` 为 `0.20 / 0.78`、`single_hunter` 为 `0.71 / 0.12`，且 Deception Mini-Benchmark v2 全部 5 项健全性校验 PASS。
+### 3. 模块 C：非平稳 v5 后验、教师、15% 局中变脸回放与 5 区间反事实数据（P1-4, P2-8，`adaptive_teacher.py`, `experiment.py`, `benchmark/models.py`）
+- **近期衰减加权收缩（仅 `adaptive_v5`）**：`posterior_bluff_probability` 与 `CalibratedPosteriorBelief` 新增 `recency_weighted_shrinkage=True` 与 `recency_decay=0.75`（同时为 `infer_opponent_posteriors` 引入 `event_recency_decay=max(recency_decay, 0.90)`，避免高频公开动作被过度衰减而保留亮牌 0.75 的敏捷变脸响应）；`v4` 严格保持默认 `False / 0.90`。
+- **拆分 2 张与 3 张纯废牌门槛（P2-8）**：`PosteriorAdaptiveBotV5` 放宽 2 张纯废牌门槛、维持 3 张较严门控（200 局本地竞技场胜率 `60.5%`）。
+- **注入 15% 局中变脸回放**：`generate_adaptive_v5_replays(..., switcher_seat_prob=0.15)` 仅从训练侧 `archetypes` 确定性采样差异化 `(early_spec, late_spec)` 对与 `switch_round ∈ {3, 4, 5}`，零未见泄露。
+- **零误杀全真清牌留存（P1-4）**：`_classify_v5_decision_regime` 保持零真牌与高疑有真牌最高优先级，非高疑全真清牌归入 `endgame_clear` 并以 `spread = best - worst > 1e-9` 准入（剔除全平局、留存全部有效清牌局）。
+- **5 区间反事实对照数据（`build_v5_counterfactual_train_samples`）**：按 `pair_idx % 20` 分配 `40% cf_truth_challenge_flip`、`20% cf_zero_truth_antipanic`、`15% cf_mirror_count_tell`、`15% cf_next_seat_exploit`（先手 `step_id=0, p_bluff=null`，翻转下家 `SingleHunter` vs `MultiHunter` 交错公开历史）、`10% cf_midgame_switch`（3 真 3 假 50% 同桶亮牌翻转时间顺序）。
 
-#### 3. 【P0-2 · RL 核心升级】放弃“透明胶带补丁”，改用论文正统的“单模型两句话分开对账（RLCR-Brier + GDPO + MRTPO）”
-- **位置**：`src/liars_agent/training/tinker_rl.py`、`src/liars_agent/experiment.py`
-- **问题**：
-  - 现行 `build_rl_datum` 将同一整局输赢 `advantage` 无差别赋给 `{"p_bluff": 0.75, "chosen_action_id": "A0"}` 的全部 token，轮盘运气会把本来准确的 `p_bluff` 训歪，且可能诱发模型虚报 `p_bluff >= 0.35` 逃避 `low_belief_panic_miss_penalty`。
-  - 最初构想的“对 `p_bluff` 置零掩码（透明胶带）+ 每步夹 4 条旧 SFT 题”在实战中会让内联信念停止进化，且 POMDP 文献（`arXiv:2404.14416`）指出在共享权重中硬混离线 CE 与 PPO 容易引发梯度干扰。
-- **解决方案（基于 RLCR `arXiv:2507.16806` + GDPO `arXiv:2601.05242` + MRTPO `arXiv:2610.21439` + `arXiv:2608.28482`）**：
-  - 保持**单模型单次推理**（零额外延迟、零额外 API 费用），在 `RLStepRecord` 中额外记录本步待回应声称的真实底牌标签 `pending_claim_was_bluff: bool | None`：
-    1. **前半句 `p_bluff` 段 token → 只吃独立归一化的 Brier 真实底牌优势 $A_{\text{belief}}$**：
-       - 对每个有待回应声称且非 fallback 的步，计算有界严格正常评分规则奖励：
-         $$r_{\text{belief}} = 1.0 - (p_{\text{bluff}} - y_{\text{true}})^2 \in [0, 1]$$
-       - 按 GDPO 在同一 RL 更新步（或同组）内对 $r_{\text{belief}}$ 单独做中心化与标准差归一化得到 $A_{\text{belief}}$（完全脱离左轮输赢、做假账直接亏分、面对新对手持续在线进化；`arXiv:2608.28482` 证实 Brier 比 Log 分在 RL 中 AUC 更高且有界不炸梯度）。
-       - 按 MRTPO 通过 BPE 安全边界函数 `find_p_bluff_prefix_end` 精准路由：仅赋给 `p_bluff` 前缀段（乘可配权重系数 `belief_reward_scale`，默认如 `0.5`）；首手无待回应声称（`p_bluff: null`）该段优势为 `0.0`。
-    2. **后半句 `chosen_action_id` 段 token → 只吃独立归一化的对局胜负与战术优势 $A_{\text{action}}$**：
-       - 通过 BPE 安全边界函数 `find_action_token_start` 精准路由，仅赋给动作选择段及结束符。
-       - 两者中间的语法键名（`"chosen_action_id":`）置 `0.0`；当 `was_fallback=True` 时不做分段，整句统一承受 `-1.0` 格式惩罚。
-    3. **零成本实时监控（拿真机数据验收，不靠猜）**：
-       - 在 `evaluate_rl_policy_on_validation` 中每 10 步顺手计算并打印 **`val_inline_brier`** 与 **`val_inline_auc`**（零额外 API 费用），第一时间核查内联 `p_bluff` 校准度演化。
+### 4. 模块 D：单模型“两句话分开对账”（RLCR-Brier + GDPO + MRTPO）+ GRPO 修正 + 双缓冲在线信念（P0-2, P0-3, P1-5，`tinker_rl.py`）
+- **完整保留底牌标签**：`RLStepRecord` 新增 `pending_claim_was_bluff: bool | None = None`，`_run_single_rl_episode` 全部 4 处更新统一改用 `dataclasses.replace(...)`，确保 `CHALLENGE` 与 `PLAY` 步均 100% 保留真实底牌标签。
+- **EOS 安全 BPE 边界 + 解耦式 MRTPO 路由**：
+  - `_decode_consistent_prefixes` 允许非递减前缀（兼容 `<|im_end|>` 解码为空串）并拦截常量/非一致 mock tokenizer；
+  - `find_action_token_start` 与 `find_p_bluff_value_span`（含冒号合并守卫与键名边界守卫）精准分离 `p_bluff` 数值段与 `chosen_action_id` 动作段；
+  - 对非回退 `adaptive_v5` 步，始终将 `[0 : action_start]` 屏蔽出动作优势（含首手 `p_bluff: null` 与 `belief_reward_scale == 0` 消融），仅在合法数值跨度上注入 `belief_reward_scale * adv_belief`。
+- **GDPO 步级 LOO Brier 优势 + 两趟循环**：`compute_belief_brier_advantages` 采用有界严格正常评分规则 $r_i = 1.0 - (p_i - y_i)^2$ 与 Leave-One-Out 基线独立归一化；`run_tinker_lora_rl` 采用严格两趟循环（先 `max_seq_length` 预过滤收齐 `step_pairs`，再一次性算步级 LOO Brier，且在提交 `rl_datums` 前先本地预构 `belief_datums` 防空 batch 崩溃或漏调 `optim_step`）。
+- **零成本验证监控**：`evaluate_rl_policy_on_validation`、`best_record`、`rl_metrics.jsonl` 与 `None`-安全控制台日志同步记录 `inline_brier`、`inline_auc`、`inline_belief_count`。
+- **修复 GRPO 优势反转（P0-3）**：`compute_group_relative_advantages` 先整局中心化 `(win_val - mean_win)` 再乘 `gamma ** (max_round - round_id)`，彻底消除 12 回合长赢局前期负优势反转，且兼容空步 episode。
+- **早/后期 30/70 双缓冲在线信念（P1-5）**：拆分为 `on_policy_belief_early`（`round_id < 3`，上限 1024）与 `on_policy_belief_late`（`round_id >= 3`，上限 2048），每槽位独立按 30% / 70% 抽样。
 
-#### 4. 【P0-3 · RL 优势反转】GRPO 先按 `gamma=0.90` 折扣胜率再减全局 `step_mean`，导致长赢局前期拿到负优势
-- **位置**：`src/liars_agent/training/tinker_rl.py:153-244`
-- **问题（实测验证）**：
-  - 在 2 胜 2 负的 GRPO 组中，一场打了 12 小局最终获胜的对局，第 1 小局因 `0.90^11 = 0.314` 折得低于全组均值，导致第 1、2、4 小局全部拿到**负优势（`-0.166, -0.075, -0.420`）**，系统性惩罚稳健持久战。
-- **解决方案**：
-  - 保持 `compute_step_returns` 数值不变以兼容所有既有单测；抽离共享 `_episode_max_round(ep)` 对齐末局强质回合数。
-  - 在 `compute_group_relative_advantages` 中交换顺序：**先在整局层面去中心化 `(win_val - mean_win)`，再乘回合折扣 `gamma ** (max_round - round_id)`**，叠加单独去中心化的局部存活/战术回报 `loc_r - local_mean`，并补充全空步 `ZeroDivisionError` 守卫与明确的 `denom = max(ep_std, step_rms)` 归一化。确保赢局的胜负贡献在所有小局严格非负。
-
----
-
-### 🟡 二、明显偏差与样本浪费（3 项）
-
-#### 5. 【P1-4】`extract_v5_action_samples` 误杀了 42.9% 的全真清牌局
-- **位置**：`src/liars_agent/training/adaptive_teacher.py:1572-1693`
-- **问题**：手剩 `<=3` 张且全为真牌时，各出牌动作 Q 值都高，`best - mean(all)` 仅 `0.021~0.025 < 0.03`，导致 **42.9%** 的清牌好题被静默丢弃。
-- **解决方案**：
-  - `_classify_v5_decision_regime` 保持高疑有真牌状态最高优先级（不抢 `truth_challenge_critical`），非高疑时将全真清牌归入 `endgame_clear`。
-  - 准入判断增加 `spread = best - worst`：全真清牌只要 `spread > 1e-9` 即保留（剔除全动作同分的零信号平局，微弱差距交给 `action_supervision` `small_gap=0.5` 软处理）。
-
-#### 6. 【P1-5】RL 在线信念缓存一刀切丢弃 R1~R2 样本（约 18%）
-- **位置**：`src/liars_agent/training/tinker_rl.py:794-800, 856-895`
-- **问题**：对局只要活到第 3 小局就扔光前两小局的全部在线信念样本，导致开局先验缺失。
-- **解决方案**：
-  - 拆分为 `on_policy_belief_early`（`round_id < 3`，上限 1024）与 `on_policy_belief_late`（`round_id >= 3`，上限 2048）双缓冲全保留。
-  - 抽样时每个槽位独立按 **30% early / 70% late** 抽取（在 `n_on_policy = 1, 2, ...` 下均保持严格 30/70 期望），并记录 `on_policy_beliefs_early_used` / `on_policy_beliefs_late_used`。
-
-#### 7. 【P1-6】19 类 `ArchetypeSpec` 静态似然档案与真实亮牌行为偏离较大
-- **位置**：`src/liars_agent/training/adaptive_opponents.py:57-388`
-- **问题**：静态声明的 `obs_p_bluff_given_single` 等与实测偏差达 20%+，且未区分“全出牌”与“被亮牌（revealed）”的选择偏差。
-- **解决方案**：修完 P0-1 后跑 400 局本地仿真，将 `obs_p_multi_play` / `obs_p_voluntary_challenge` 对齐到实测公开行为频率，将 `obs_p_bluff_given_single` / `obs_p_bluff_given_multi` 对齐到**被亮牌（revealed）**实测频率，并设门槛验证冻结的 `v4_calibrated_posterior.json` 在 15 局只读真人数据上不退化。
-
----
-
-### 🟢 三、评测、策略与工程收尾（3 项）
-
-#### 8. 【P2-7】评测补齐内联 `p_bluff` 校准指标
-- **位置**：`src/liars_agent/evaluation/metrics.py`、`src/liars_agent/experiment.py:1738-1745`
-- **解决方案**：在 `evaluation/metrics.py` 新增本地 `_binary_roc_auc` 与防御式 `compute_inline_belief_calibration`（拒绝 `was_fallback=True`、用 `type(val) in (int, float)` 排除 `bool` 陷阱、安全处理 `null`/非法 JSON，分母与 `compute_belief_calibration` 严格对齐），在 `adaptive_v5` 评测报告中与二分类头并排输出 `inline_calibration`。
-
-#### 9. 【P2-8】修完 P0-1 后放宽 `PosteriorAdaptiveBotV5` 过严的 2 张纯废牌门控
-- **位置**：`src/liars_agent/training/adaptive_teacher.py:1239-1256`
-- **解决方案**：拆分 2 张与 3 张纯废牌门槛（优先 2 张纯废牌、保留 3 张较严门控），通过 200 局本地竞技场按“多张被抓率 + 综合胜率”双指标实测锁定。
-
-#### 10. 【P2-9】修复 `adaptive_v5` 下 `--stage all` 与默认评测模型集指向旧 `lora_rs` 崩溃的问题
-- **位置**：`src/liars_agent/experiment.py:26-29, 1782, 1902-1907, 1967-1970`
-- **解决方案**：新增 `V5_DEFAULT_MODEL_KEYS = ("zero_shot", "small_classifier", "rule_counter", "lora_sft", "lora_rl")`，统一同步 `run_pipeline` 默认 `model_keys`、`stage == "all"` 序列（走 `rl` 而非 `rs`）、`evaluate` 的 `status` 判定以及 `real_experiments` 完成条件（`v2` 与 `adaptive_v4` 严格不动）。
+### 5. 模块 E：评测内联校准与 v5 默认流水线（P2-7 & P2-9，`evaluation/metrics.py`, `experiment.py`, `configs/sft_qwen35_9b_lora_v5_adaptive.yaml`）
+- 新增并导出 `compute_inline_belief_calibration`（本地 `_binary_roc_auc`，拒绝 `was_fallback=True`，以 `type(val) in (int, float)` 排除 `bool`/非法 JSON 陷阱，分母与 `compute_belief_calibration` 严格一致）。
+- 新增 `V5_DEFAULT_MODEL_KEYS = ("zero_shot", "small_classifier", "rule_counter", "lora_sft", "lora_rl")`，将 `adaptive_v5` 的 `--stage all` 默认流程切换为 `data -> sft_trial -> sft -> rl -> evaluate -> figures` 并同步 `status` / `real_experiments` 判定（`v2` 与 `adaptive_v4` 严格不变）。
+- 在 `configs/sft_qwen35_9b_lora_v5_adaptive.yaml` 与 `DEFAULT_RL_V5_CONFIG` 中同步配置 `switcher_seat_prob: 0.15`、`posterior_recency_decay: 0.75`、`posterior_recency_weighted_shrinkage: true` 与 `belief_reward_scale: 0.50`。
 
 ---
 
@@ -153,9 +98,25 @@
 
 ---
 
-## 五、下一步执行路线（零 API 先行验证）
+## 五、零 API 本地验收结果与下一步路线
 
-1. 在 `feat/adaptive-v5` 分支按上述 10 项方案逐一实现并补齐全部回归单元测试（`tests/test_v5_adaptation.py`）；
-2. 零 API 本地验收：全量 `pytest`（现有 226 项 + 新增单测全过）、`scripts/validate_v5_adaptation.py`（19 类原型实测质疑/亮牌分布、15 局只读真人审计、教师控制测试、200 局竞技场）、Deception Mini-Benchmark v2 全部 5 项健全性校验全过；
-3. 零 API 生成全量 `adaptive_v5` SFT 数据集 + 运行 `--stage estimate_trial` 核算精准费用；
-4. 确认预算后再启动付费 Tinker SFT 与 RL 训练（RL 前 10 步先用 `val_inline_brier / val_inline_auc` 实测验收内联概率稳定性）。
+### 已完成的零 API 验收（全部通过）
+1. **全量回归测试**：`pytest -q -rs tests` **231 passed, 0 skipped, 151 subtests passed（89.80s）**（包含 `tests/test_v5_adaptation.py` 新增的 5 大模块全覆盖单测、全部既有 `v2`/`v4` 与 RL/UI/Benchmark/分词器回归测试）。
+2. **400 局 19 类陪练实测校准**：`single_hunter` `0.738 / 0.146`、`paranoid_sheriff` `0.171 / 0.751`、`junk_dumper_clearer` `0.128 / 0.130`、`unseen_adaptive_clearer` `0.123 / 0.124`；冻结 `v4_calibrated_posterior.json` 在 15 局只读真人审计集上无退化（AUC `0.5452 -> 0.5464`）。
+3. **Deception Mini-Benchmark v2（20 blocks）**：全部 **5/5 项 `verify_microscope_sanity_checks` PASS**；`posterior_adaptive_v5` 胜率 `70.0%`、`Switch Late AUC = 0.9294`（v4 `0.901`）、`CHS Mirror Δp = +0.6725`（v4 `+0.5458`）、`CHS Natural Δp = +0.6287`（v4 `+0.5203`）。
+4. **`scripts/validate_v5_adaptation.py` 全量本地审计（零 API）**：
+   - 常规教师（96 样本）：`truth>=1` 质疑率 `3.23% -> 20.97%`（高疑 `p>=0.70` 质疑率 `0.0% -> 83.3%`），多张诈唬 `14 -> 21`；
+   - 5 区间反事实（40 对 = 80 样本）：有真牌质疑翻转 **`16/16 (100%)`**、`p>=0.70` 质疑率 **`21/21 (100%)`**、`cf_next_seat_exploit` 翻转 **`5/6`**、`cf_midgame_switch` 均值 `Δp = +0.2375`；
+   - 80 局人类高压竞技场：无真牌低疑恐慌质疑 `4/114 -> 0/112`、清牌 `19 -> 32`、强质陷阱 `0 -> 14`；
+   - 15 局只读真人审计集（零训练泄露）：有真牌抓真人诈唬 **`6/13 (46.2%) -> 22/30 (73.3%)`**、对真人多张 AUC `0.3354 -> 0.4168`（LogLoss `0.8444 -> 0.8121`）、对 AI 多张 LogLoss `0.5592 -> 0.4733`、无真牌低疑恐慌质疑 `0/66`、纯真 `<=3` 张清牌 `0/3 -> 2/3`。
+
+5. **全量 `adaptive_v5` 正式 SFT 数据集与零 API 精准费用估算（`outputs/runs/adaptive_v5_20261130`）**：
+   - 50/50 批次满额零缺口：1,000 局（445 局含局中变脸对手）→ **20,800 条样本**（`train` 8,800 动作含 800 条 5 区间反事实 + 8,002 信念、`val` 1,000 + 997、`test` 1,000 + 1,001），100% 通过 `adaptive_v5` 契约校验且零跨集/零反事实泄露；
+   - 常规 10,000 条动作分布：有真牌质疑 `31.4%`（高疑 `p>=0.70` 达 `83.9%`）、无真牌低疑恐慌质疑压至 `10.8%`、多张诈唬占多张 `54.2%`、清牌 `591` 次（纯真清牌 `197` 次）；5 区间反事实 `cf_truth_challenge_flip` 翻转 `157/160 (98.1%)`、`cf_next_seat_exploit` 翻转 `47/60 (78.3%)`、`cf_midgame_switch` 均值 `Δp = +0.2538`；
+   - 正式 `v5_calibrated_posterior.json`：测试集信念 AUC `0.7569` / LogLoss `0.5672` / Brier `0.1913`；15 局只读真人审计 `vs_human` AUC `0.5336`（v4 `0.4955`）、`vs_human_multi` AUC `0.4018`（v4 `0.3354`）；
+   - 真实 `Qwen/Qwen3.5-9B` 分词器实测：22/22 组 `p_bluff`（`0.00..1.00` + `null` + `<|im_end|>`）MRTPO token 分段全部精准通过；`max_input_tokens = 6,364`（远低于 `16,384` 上限）；
+   - 精准费用预估（Tinker 官方价目，零付费 API）：5 步 `sft_trial` 上限 **\$6.66**（`trial_cost_estimate.json`）；正式 SFT 3 epochs（1,650 步、`161.67M` 训练 tokens + `95.16M` 验证 tokens）= **\$375.74**（`cost_estimate.json`，低于 v4 的 \$393.65）。
+
+### 待你确认的下一步
+1. 将上述代码与文档改动提交并推送到远端 `origin/feat/adaptive-v5` 分支；
+2. 确认预算后先运行 5 步小试车 `--stage sft_trial`，验通后再启动正式 `--stage sft` 与 `--stage rl`（RL 前 10 步直接用 `val_inline_brier / val_inline_auc` 实测验收单模型分开对账的实际校准演化）。

@@ -119,13 +119,15 @@ def build_local_agent_factory(
     if key == "posterior_adaptive_v5":
         c_path = Path(calibrated_posterior_path) if calibrated_posterior_path is not None else None
         belief_fn = None
-        eff_decay = posterior_recency_decay
+        eff_decay = 0.75
+        eff_rw = True
         archetypes = V5_TRAIN_ARCHETYPES
         if c_path is not None and c_path.exists():
             try:
                 cal = CalibratedPosteriorBelief.load(c_path, method_version="adaptive_v5")
                 belief_fn = cal.predict
                 eff_decay = cal.recency_decay
+                eff_rw = cal.recency_weighted_shrinkage
                 archetypes = cal.archetypes
             except ValueError:
                 pass
@@ -134,6 +136,7 @@ def build_local_agent_factory(
             archetypes=archetypes,
             seed=seed,
             recency_decay=eff_decay,
+            recency_weighted_shrinkage=eff_rw,
             belief_fn=belief_fn,
             mix_play_style=True,
         )

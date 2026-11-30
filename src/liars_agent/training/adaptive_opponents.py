@@ -36,7 +36,7 @@ class ArchetypeSpec:
     # Preference for multi-card (2~3) vs single-card (1) plays
     truth_multi_bias: float
     bluff_multi_bias: float
-    # Challenge behavior
+    # Challenge behavior (challenge_threshold retained for legacy schema compatibility)
     challenge_threshold: float
     single_challenge_base: float
     multi_challenge_base: float
@@ -65,10 +65,10 @@ V4_TRAIN_ARCHETYPES: tuple[ArchetypeSpec, ...] = (
         challenge_threshold=0.60,
         single_challenge_base=0.14,
         multi_challenge_base=0.58,
-        obs_p_multi_play=0.62,
-        obs_p_voluntary_challenge=0.28,
-        obs_p_bluff_given_single=0.86,
-        obs_p_bluff_given_multi=0.05,
+        obs_p_multi_play=0.35,
+        obs_p_voluntary_challenge=0.32,
+        obs_p_bluff_given_single=0.71,
+        obs_p_bluff_given_multi=0.03,
     ),
     ArchetypeSpec(
         archetype_id="multi_tell_bluffer",
@@ -80,10 +80,10 @@ V4_TRAIN_ARCHETYPES: tuple[ArchetypeSpec, ...] = (
         challenge_threshold=0.60,
         single_challenge_base=0.58,
         multi_challenge_base=0.14,
-        obs_p_multi_play=0.42,
-        obs_p_voluntary_challenge=0.28,
-        obs_p_bluff_given_single=0.08,
-        obs_p_bluff_given_multi=0.86,
+        obs_p_multi_play=0.40,
+        obs_p_voluntary_challenge=0.41,
+        obs_p_bluff_given_single=0.07,
+        obs_p_bluff_given_multi=0.95,
     ),
     ArchetypeSpec(
         archetype_id="ultra_honest_rock",
@@ -95,10 +95,10 @@ V4_TRAIN_ARCHETYPES: tuple[ArchetypeSpec, ...] = (
         challenge_threshold=0.70,
         single_challenge_base=0.12,
         multi_challenge_base=0.28,
-        obs_p_multi_play=0.45,
-        obs_p_voluntary_challenge=0.16,
-        obs_p_bluff_given_single=0.22,
-        obs_p_bluff_given_multi=0.05,
+        obs_p_multi_play=0.28,
+        obs_p_voluntary_challenge=0.21,
+        obs_p_bluff_given_single=0.44,
+        obs_p_bluff_given_multi=0.08,
     ),
     ArchetypeSpec(
         archetype_id="chaotic_maniac",
@@ -110,10 +110,10 @@ V4_TRAIN_ARCHETYPES: tuple[ArchetypeSpec, ...] = (
         challenge_threshold=0.82,
         single_challenge_base=0.08,
         multi_challenge_base=0.14,
-        obs_p_multi_play=0.60,
-        obs_p_voluntary_challenge=0.10,
-        obs_p_bluff_given_single=0.78,
-        obs_p_bluff_given_multi=0.78,
+        obs_p_multi_play=0.54,
+        obs_p_voluntary_challenge=0.13,
+        obs_p_bluff_given_single=0.53,
+        obs_p_bluff_given_multi=0.75,
     ),
     ArchetypeSpec(
         archetype_id="paranoid_sheriff",
@@ -125,10 +125,10 @@ V4_TRAIN_ARCHETYPES: tuple[ArchetypeSpec, ...] = (
         challenge_threshold=0.52,
         single_challenge_base=0.16,
         multi_challenge_base=0.76,
-        obs_p_multi_play=0.42,
-        obs_p_voluntary_challenge=0.44,
-        obs_p_bluff_given_single=0.28,
-        obs_p_bluff_given_multi=0.10,
+        obs_p_multi_play=0.24,
+        obs_p_voluntary_challenge=0.42,
+        obs_p_bluff_given_single=0.38,
+        obs_p_bluff_given_multi=0.12,
     ),
     ArchetypeSpec(
         archetype_id="single_hunter",
@@ -140,10 +140,10 @@ V4_TRAIN_ARCHETYPES: tuple[ArchetypeSpec, ...] = (
         challenge_threshold=0.52,
         single_challenge_base=0.76,
         multi_challenge_base=0.14,
-        obs_p_multi_play=0.60,
-        obs_p_voluntary_challenge=0.42,
-        obs_p_bluff_given_single=0.30,
-        obs_p_bluff_given_multi=0.10,
+        obs_p_multi_play=0.42,
+        obs_p_voluntary_challenge=0.50,
+        obs_p_bluff_given_single=0.44,
+        obs_p_bluff_given_multi=0.12,
     ),
     ArchetypeSpec(
         archetype_id="balanced_mixed",
@@ -155,10 +155,10 @@ V4_TRAIN_ARCHETYPES: tuple[ArchetypeSpec, ...] = (
         challenge_threshold=0.62,
         single_challenge_base=0.24,
         multi_challenge_base=0.32,
-        obs_p_multi_play=0.48,
-        obs_p_voluntary_challenge=0.26,
-        obs_p_bluff_given_single=0.42,
-        obs_p_bluff_given_multi=0.36,
+        obs_p_multi_play=0.36,
+        obs_p_voluntary_challenge=0.28,
+        obs_p_bluff_given_single=0.34,
+        obs_p_bluff_given_multi=0.52,
     ),
     ArchetypeSpec(
         archetype_id="cautious_single_truth",
@@ -170,10 +170,10 @@ V4_TRAIN_ARCHETYPES: tuple[ArchetypeSpec, ...] = (
         challenge_threshold=0.68,
         single_challenge_base=0.16,
         multi_challenge_base=0.34,
-        obs_p_multi_play=0.14,
-        obs_p_voluntary_challenge=0.20,
-        obs_p_bluff_given_single=0.20,
-        obs_p_bluff_given_multi=0.35,
+        obs_p_multi_play=0.08,
+        obs_p_voluntary_challenge=0.24,
+        obs_p_bluff_given_single=0.33,
+        obs_p_bluff_given_multi=0.67,
     ),
     ArchetypeSpec(
         archetype_id="pressure_dumper",
@@ -185,10 +185,10 @@ V4_TRAIN_ARCHETYPES: tuple[ArchetypeSpec, ...] = (
         challenge_threshold=0.72,
         single_challenge_base=0.14,
         multi_challenge_base=0.24,
-        obs_p_multi_play=0.84,
-        obs_p_voluntary_challenge=0.18,
-        obs_p_bluff_given_single=0.35,
-        obs_p_bluff_given_multi=0.60,
+        obs_p_multi_play=0.74,
+        obs_p_voluntary_challenge=0.23,
+        obs_p_bluff_given_single=0.30,
+        obs_p_bluff_given_multi=0.62,
     ),
     ArchetypeSpec(
         archetype_id="coward_under_fire",
@@ -201,10 +201,10 @@ V4_TRAIN_ARCHETYPES: tuple[ArchetypeSpec, ...] = (
         single_challenge_base=0.20,
         multi_challenge_base=0.32,
         high_risk_bluff_multiplier=0.12,
-        obs_p_multi_play=0.50,
-        obs_p_voluntary_challenge=0.24,
-        obs_p_bluff_given_single=0.46,
-        obs_p_bluff_given_multi=0.38,
+        obs_p_multi_play=0.38,
+        obs_p_voluntary_challenge=0.28,
+        obs_p_bluff_given_single=0.42,
+        obs_p_bluff_given_multi=0.53,
     ),
     ArchetypeSpec(
         archetype_id="desperate_gambler",
@@ -217,10 +217,10 @@ V4_TRAIN_ARCHETYPES: tuple[ArchetypeSpec, ...] = (
         single_challenge_base=0.28,
         multi_challenge_base=0.44,
         high_risk_bluff_multiplier=3.5,
-        obs_p_multi_play=0.52,
-        obs_p_voluntary_challenge=0.34,
-        obs_p_bluff_given_single=0.38,
-        obs_p_bluff_given_multi=0.42,
+        obs_p_multi_play=0.40,
+        obs_p_voluntary_challenge=0.37,
+        obs_p_bluff_given_single=0.30,
+        obs_p_bluff_given_multi=0.55,
     ),
     ArchetypeSpec(
         archetype_id="mixed_card_trapper",
@@ -232,10 +232,10 @@ V4_TRAIN_ARCHETYPES: tuple[ArchetypeSpec, ...] = (
         challenge_threshold=0.62,
         single_challenge_base=0.42,
         multi_challenge_base=0.18,
-        obs_p_multi_play=0.52,
-        obs_p_voluntary_challenge=0.28,
-        obs_p_bluff_given_single=0.14,
-        obs_p_bluff_given_multi=0.70,
+        obs_p_multi_play=0.49,
+        obs_p_voluntary_challenge=0.31,
+        obs_p_bluff_given_single=0.11,
+        obs_p_bluff_given_multi=0.85,
     ),
     ArchetypeSpec(
         archetype_id="card_counter_classic",
@@ -248,10 +248,10 @@ V4_TRAIN_ARCHETYPES: tuple[ArchetypeSpec, ...] = (
         single_challenge_base=0.18,
         multi_challenge_base=0.36,
         high_risk_bluff_multiplier=0.30,
-        obs_p_multi_play=0.24,
-        obs_p_voluntary_challenge=0.22,
-        obs_p_bluff_given_single=0.38,
-        obs_p_bluff_given_multi=0.14,
+        obs_p_multi_play=0.14,
+        obs_p_voluntary_challenge=0.25,
+        obs_p_bluff_given_single=0.42,
+        obs_p_bluff_given_multi=0.19,
     ),
 )
 
@@ -266,9 +266,9 @@ UNSEEN_MIRROR_SINGLE_BLUFFER = ArchetypeSpec(
     challenge_threshold=0.58,
     single_challenge_base=0.10,
     multi_challenge_base=0.72,
-    obs_p_multi_play=0.65,
-    obs_p_voluntary_challenge=0.32,
-    obs_p_bluff_given_single=0.92,
+    obs_p_multi_play=0.38,
+    obs_p_voluntary_challenge=0.37,
+    obs_p_bluff_given_single=0.68,
     obs_p_bluff_given_multi=0.03,
 )
 
@@ -282,10 +282,10 @@ UNSEEN_MIRROR_MULTI_BLUFFER = ArchetypeSpec(
     challenge_threshold=0.58,
     single_challenge_base=0.72,
     multi_challenge_base=0.10,
-    obs_p_multi_play=0.38,
-    obs_p_voluntary_challenge=0.32,
-    obs_p_bluff_given_single=0.04,
-    obs_p_bluff_given_multi=0.92,
+    obs_p_multi_play=0.39,
+    obs_p_voluntary_challenge=0.42,
+    obs_p_bluff_given_single=0.05,
+    obs_p_bluff_given_multi=0.95,
 )
 
 ALL_V4_ARCHETYPES: tuple[ArchetypeSpec, ...] = (
@@ -308,10 +308,10 @@ JUNK_DUMPER_CLEARER = ArchetypeSpec(
     single_challenge_base=0.10,
     multi_challenge_base=0.14,
     high_risk_bluff_multiplier=0.72,
-    obs_p_multi_play=0.72,
-    obs_p_voluntary_challenge=0.12,
-    obs_p_bluff_given_single=0.38,
-    obs_p_bluff_given_multi=0.68,
+    obs_p_multi_play=0.67,
+    obs_p_voluntary_challenge=0.13,
+    obs_p_bluff_given_single=0.29,
+    obs_p_bluff_given_multi=0.61,
     prefer_pure_junk_bluff=True,
     prioritize_truth_hand_clear=True,
 )
@@ -327,10 +327,10 @@ TEMPO_TRUTH_CLEARER = ArchetypeSpec(
     single_challenge_base=0.22,
     multi_challenge_base=0.42,
     high_risk_bluff_multiplier=0.55,
-    obs_p_multi_play=0.60,
-    obs_p_voluntary_challenge=0.26,
-    obs_p_bluff_given_single=0.32,
-    obs_p_bluff_given_multi=0.48,
+    obs_p_multi_play=0.51,
+    obs_p_voluntary_challenge=0.32,
+    obs_p_bluff_given_single=0.23,
+    obs_p_bluff_given_multi=0.56,
     prefer_pure_junk_bluff=True,
     prioritize_truth_hand_clear=True,
 )
@@ -346,9 +346,9 @@ NEURAL_SINGLE_BLUFFER = ArchetypeSpec(
     single_challenge_base=0.22,
     multi_challenge_base=0.14,
     high_risk_bluff_multiplier=0.75,
-    obs_p_multi_play=0.38,
-    obs_p_voluntary_challenge=0.20,
-    obs_p_bluff_given_single=0.44,
+    obs_p_multi_play=0.18,
+    obs_p_voluntary_challenge=0.19,
+    obs_p_bluff_given_single=0.56,
     obs_p_bluff_given_multi=0.04,
     prefer_pure_junk_bluff=True,
     prioritize_truth_hand_clear=True,
@@ -365,10 +365,10 @@ UNSEEN_ADAPTIVE_CLEARER = ArchetypeSpec(
     single_challenge_base=0.08,
     multi_challenge_base=0.10,
     high_risk_bluff_multiplier=0.80,
-    obs_p_multi_play=0.78,
-    obs_p_voluntary_challenge=0.09,
-    obs_p_bluff_given_single=0.42,
-    obs_p_bluff_given_multi=0.74,
+    obs_p_multi_play=0.74,
+    obs_p_voluntary_challenge=0.12,
+    obs_p_bluff_given_single=0.20,
+    obs_p_bluff_given_multi=0.67,
     prefer_pure_junk_bluff=True,
     prioritize_truth_hand_clear=True,
 )
@@ -416,6 +416,16 @@ def create_v4_opponent(class_name: str, name: str | None = None, seed: int = 42,
     return create_rule_agent(class_name, name=name, seed=seed, **params)
 
 
+# Exact unbiased E[hand_capacity_prior] = P(Hypergeom(20, 8, h) >= c)
+_REF_CAP_BY_HAND_AND_COUNT: dict[tuple[int, int], float] = {
+    (5, 1): 0.949, (5, 2): 0.694, (5, 3): 0.296,
+    (4, 1): 0.898, (4, 2): 0.535, (4, 3): 0.153,
+    (3, 1): 0.807, (3, 2): 0.344, (3, 3): 0.049,
+    (2, 1): 0.653, (2, 2): 0.147,
+    (1, 1): 0.400,
+}
+
+
 class ParameterizedArchetypeBot(BaseAgent):
     """Deterministic bot driven by an ArchetypeSpec."""
 
@@ -442,18 +452,26 @@ class ParameterizedArchetypeBot(BaseAgent):
             if len(obs.legal_actions) == 1 or (not truthful and not non_suicidal_bluffs):
                 return challenge_actions[0], self._record(obs, bluff_prob, challenge_actions[0])
             assert obs.last_claim is not None
+            if obs.hand_capacity_prior is not None and obs.hand_capacity_prior <= 0.0:
+                return challenge_actions[0], self._record(obs, bluff_prob, challenge_actions[0])
+            claimed_count = obs.last_claim.claimed_count
+            claimer_hand_before = obs.last_claim.claimer_remaining_cards + claimed_count
+            ref_cap = _REF_CAP_BY_HAND_AND_COUNT.get((claimer_hand_before, claimed_count), 0.50)
+            eff_cap = obs.hand_capacity_prior if obs.hand_capacity_prior is not None else ref_cap
+            cap_excess_shortage = ref_cap - eff_cap
             base_prob = (
                 self.spec.single_challenge_base
-                if obs.last_claim.claimed_count == 1
+                if claimed_count == 1
                 else self.spec.multi_challenge_base
             )
-            # Count-conditioned challenge sensitivity without reckless blind suicide:
-            # hunters with high single/multi_challenge_base lower their threshold sharply on that bucket.
-            eff_cut = self.spec.challenge_threshold - 0.42 * (base_prob - 0.25)
-            if not truthful:
-                eff_cut -= 0.18
-            eff_cut = min(0.92, max(0.28, eff_cut))
-            if bluff_prob >= eff_cut:
+            p_ch = base_prob + 0.30 * cap_excess_shortage
+            p_ch += 0.08 if not truthful else -0.02
+            if obs.last_claim.claimer_remaining_cards == 0:
+                p_ch += 0.06
+            if obs.own_shots_taken >= 2 and self.spec.high_risk_bluff_multiplier <= 1.0:
+                p_ch *= 0.88
+            p_ch = min(0.92, max(0.02, p_ch))
+            if rng.random() < p_ch:
                 return challenge_actions[0], self._record(obs, bluff_prob, challenge_actions[0])
 
         mult = self.spec.high_risk_bluff_multiplier if obs.own_shots_taken >= 2 else 1.0
@@ -564,6 +582,14 @@ def extract_count_conditioned_profile(obs: PlayerObservation, recent_window: int
                         bucket["m_ch"] += 1
         prev_claimed_count = ev.claimed_count if ev.action_type == "PLAY" else None
 
+    last_play_by_round: dict[int, Any] = {}
+    for ev in obs.past_public_actions:
+        if ev.action_type != "PLAY":
+            continue
+        prev_ev = last_play_by_round.get(ev.round_id)
+        if prev_ev is None or ev.step_id >= prev_ev.step_id:
+            last_play_by_round[ev.round_id] = ev
+
     profile: dict[str, dict[str, Any]] = {}
     for player in obs.players_public_status:
         seat = player.seat
@@ -582,6 +608,19 @@ def extract_count_conditioned_profile(obs: PlayerObservation, recent_window: int
         single_reveals = [r for r in reveals if r.claimed_count == 1]
         multi_reveals = [r for r in reveals if r.claimed_count >= 2]
         recent_reveals = reveals[-recent_window:]
+        clear_reveals = 0
+        clear_bluffs = 0
+        for r in reveals:
+            ev = last_play_by_round.get(r.round_id)
+            if (
+                ev is not None
+                and ev.actor_seat == r.claimer_seat
+                and ev.claimed_count == r.claimed_count
+                and ev.actor_remaining_cards == 0
+            ):
+                clear_reveals += 1
+                if r.was_bluff:
+                    clear_bluffs += 1
         ch_b = by_seat_ch[seat]
 
         profile[str(seat)] = {
@@ -605,6 +644,8 @@ def extract_count_conditioned_profile(obs: PlayerObservation, recent_window: int
             "multi_bluffs": sum(1 for r in multi_reveals if r.was_bluff),
             "recent_reveals": len(recent_reveals),
             "recent_bluffs": sum(1 for r in recent_reveals if r.was_bluff),
+            "clear_reveals": clear_reveals,
+            "clear_bluffs": clear_bluffs,
         }
     return profile
 
@@ -633,4 +674,47 @@ def render_count_conditioned_summary(obs: PlayerObservation) -> str:
             f"  - Seat {seat_str}: 出牌(1张:{s['single_plays']}次, 2~3张:{s['multi_plays']}次) | "
             f"亮牌(1张:{s_rev}, 2~3张:{m_rev}) | 主动质疑:{ch_txt}"
         )
+    return "\n".join(lines)
+
+
+def render_v5_habit_focus(obs: PlayerObservation) -> str:
+    """Compact 2-line adaptive_v5 focus on claimer recent/clear habits and next-seat hunting (public info only)."""
+    prof = extract_count_conditioned_profile(obs, recent_window=3)
+    lines: list[str] = []
+    if obs.last_claim is not None:
+        cs = obs.last_claim.claimer_seat
+        s = prof.get(str(cs))
+        if s is None or (s["total_plays"] == 0 and s["reveals_total"] == 0):
+            lines.append(f"【上家习惯焦点】Seat {cs}: 尚无公开出牌/亮牌历史")
+        else:
+            multi_txt = f"{s['multi_play_rate']:.0%}" if s["multi_play_rate"] is not None else "无"
+            s_rev = f"{s['single_bluffs']}诈/{s['single_reveals']}亮" if s["single_reveals"] else "无"
+            m_rev = f"{s['multi_bluffs']}诈/{s['multi_reveals']}亮" if s["multi_reveals"] else "无"
+            rec_rev = f"{s['recent_bluffs']}诈/{s['recent_reveals']}亮" if s["recent_reveals"] else "无"
+            clr_rev = f"{s['clear_bluffs']}诈/{s['clear_reveals']}亮" if s["clear_reveals"] else "无"
+            lines.append(
+                f"【上家习惯焦点】Seat {cs}: 多张占比={multi_txt} | "
+                f"分桶亮牌(1张:{s_rev}, 2~3张:{m_rev}) | 近3次亮牌:{rec_rev} | 清牌亮牌:{clr_rev}"
+            )
+
+    by_seat = {p.seat: p for p in obs.players_public_status}
+    next_seat: int | None = None
+    num_seats = max(4, len(obs.players_public_status))
+    for offset in range(1, num_seats):
+        cand = (obs.observer_seat + offset) % num_seats
+        p = by_seat.get(cand)
+        if p is not None and p.alive and p.hand_count > 0:
+            next_seat = cand
+            break
+    if next_seat is not None:
+        ns = prof.get(str(next_seat))
+        if ns is None or ns["challenge_opportunities"] == 0:
+            lines.append(f"【下家质疑焦点】Seat {next_seat}: 尚无主动质疑记录")
+        else:
+            lines.append(
+                f"【下家质疑焦点】Seat {next_seat}: 主动质疑 {ns['voluntary_challenges']}/{ns['challenge_opportunities']}次"
+                f"(对1张:{ns['single_challenges']}/{ns['single_challenge_opps']}, "
+                f"对2~3张:{ns['multi_challenges']}/{ns['multi_challenge_opps']}, "
+                f"命中{ns['challenge_hits']})"
+            )
     return "\n".join(lines)

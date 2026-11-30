@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from functools import lru_cache
 import json
 import math
 from pathlib import Path
@@ -17,9 +18,9 @@ from liars_agent.agents.base import (
 )
 from liars_agent.agents.prompt_builder import (
     BELIEF_SYSTEM_PROMPT_V4,
-    BELIEF_SYSTEM_PROMPT_V5,
     SYSTEM_PROMPT_V4,
-    SYSTEM_PROMPT_V5,
+    action_prompt_for_method,
+    belief_prompt_for_method,
     build_bluff_user_prompt,
     build_user_prompt,
     format_action_completion,
@@ -43,6 +44,7 @@ from liars_agent.engine.types import (
 from liars_agent.training.adaptive_opponents import (
     ARCHETYPE_BY_ID,
     ArchetypeSpec,
+    MidGameSwitcherBot,
     ParameterizedArchetypeBot,
     V4_TRAIN_ARCHETYPES,
     V5_TRAIN_ARCHETYPES,
@@ -64,10 +66,36 @@ def _sigmoid(x: float) -> float:
     return 1.0 / (1.0 + math.exp(-x))
 
 
+@lru_cache(maxsize=128)
+def _spec_obs_log_terms(spec: ArchetypeSpec) -> tuple[float, ...]:
+    """Precompute static log-likelihood constants for an ArchetypeSpec (exact algebraic match)."""
+    p_multi = _clamp(spec.obs_p_multi_play)
+    p_ch_s = _clamp(spec.single_challenge_base)
+    p_ch_m = _clamp(spec.multi_challenge_base)
+    p_ch_u = _clamp(spec.obs_p_voluntary_challenge)
+    p_bs = _clamp(spec.obs_p_bluff_given_single)
+    p_bm = _clamp(spec.obs_p_bluff_given_multi)
+    return (
+        math.log(p_multi),
+        math.log(1.0 - p_multi),
+        math.log(p_ch_s),
+        math.log(1.0 - p_ch_s),
+        math.log(p_ch_m),
+        math.log(1.0 - p_ch_m),
+        math.log(p_ch_u),
+        math.log(1.0 - p_ch_u),
+        math.log(p_bs),
+        math.log(1.0 - p_bs),
+        math.log(p_bm),
+        math.log(1.0 - p_bm),
+    )
+
+
 def infer_opponent_posteriors(
     obs: PlayerObservation,
     archetypes: Sequence[ArchetypeSpec] = V4_TRAIN_ARCHETYPES,
     recency_decay: float = 0.90,
+    event_recency_decay: float | None = None,
 ) -> dict[int, dict[str, float]]:
     """Pure-observation Bayesian posterior P(archetype | public_history) for each seat.
 
@@ -77,62 +105,101 @@ def infer_opponent_posteriors(
     """
     if not archetypes:
         raise ValueError("archetypes must be non-empty.")
-    events = (*obs.past_public_actions, *obs.current_round_history)
-    # Pair each event with the immediately preceding PLAY's claimed_count within the same round
-    annotated_events: list[tuple[PublicEvent, int | None]] = []
+    ev_decay = recency_decay if event_recency_decay is None else event_recency_decay
+
+    seat_ids = [player.seat for player in obs.players_public_status]
+    events_by_seat: dict[int, list[tuple[PublicEvent, int | None]]] = {s: [] for s in seat_ids}
     prev_round: int | None = None
     prev_claimed_count: int | None = None
-    for ev in events:
+    for ev in (*obs.past_public_actions, *obs.current_round_history):
         if ev.round_id != prev_round:
             prev_round = ev.round_id
             prev_claimed_count = None
-        annotated_events.append((ev, prev_claimed_count))
+        bucket = events_by_seat.get(ev.actor_seat)
+        if bucket is not None:
+            bucket.append((ev, prev_claimed_count))
         prev_claimed_count = ev.claimed_count if ev.action_type == "PLAY" else None
 
+    reveals_by_seat: dict[int, list[RoundResolution]] = {s: [] for s in seat_ids}
+    for rev in obs.past_rounds_history:
+        rb = reveals_by_seat.get(rev.claimer_seat)
+        if rb is not None:
+            rb.append(rev)
+
+    spec_terms = [_spec_obs_log_terms(spec) for spec in archetypes]
     posteriors: dict[int, dict[str, float]] = {}
 
-    for player in obs.players_public_status:
-        seat = player.seat
-        seat_events = [(ev, pcc) for ev, pcc in annotated_events if ev.actor_seat == seat]
-        seat_reveals = [r for r in obs.past_rounds_history if r.claimer_seat == seat]
+    for seat in seat_ids:
+        seat_events = events_by_seat[seat]
+        seat_reveals = reveals_by_seat[seat]
 
-        log_weights: list[float] = []
-        for spec in archetypes:
-            lw = 0.0
-            # Likelihood from play-count distribution & count-conditioned voluntary challenge behavior
-            n_ev = len(seat_events)
-            for idx, (ev, prev_cc) in enumerate(seat_events):
-                w_rec = recency_decay ** (n_ev - 1 - idx)
-                if ev.action_type == "PLAY":
-                    p_multi = _clamp(spec.obs_p_multi_play)
-                    lw += 0.25 * w_rec * math.log(p_multi if ev.claimed_count >= 2 else (1.0 - p_multi))
-                if ev.step_id > 1 and not ev.forced_challenge:
-                    if prev_cc == 1:
-                        p_ch = _clamp(spec.single_challenge_base)
-                    elif prev_cc is not None and prev_cc >= 2:
-                        p_ch = _clamp(spec.multi_challenge_base)
-                    else:
-                        p_ch = _clamp(spec.obs_p_voluntary_challenge)
-                    if ev.action_type == "CHALLENGE":
-                        lw += 0.65 * w_rec * math.log(p_ch)
-                    elif ev.action_type == "PLAY":
-                        lw += 0.25 * w_rec * math.log(1.0 - p_ch)
+        w_pm = w_ps = 0.0
+        w_chs = w_pls = 0.0
+        w_chm = w_plm = 0.0
+        w_chu = w_plu = 0.0
+        n_ev = len(seat_events)
+        w_rec = 1.0
+        for idx in range(n_ev - 1, -1, -1):
+            ev, prev_cc = seat_events[idx]
+            atype = ev.action_type
+            if atype == "PLAY":
+                if ev.claimed_count is not None and ev.claimed_count >= 2:
+                    w_pm += 0.25 * w_rec
+                else:
+                    w_ps += 0.25 * w_rec
+            if ev.step_id > 1 and not ev.forced_challenge:
+                if prev_cc == 1:
+                    if atype == "CHALLENGE":
+                        w_chs += 0.65 * w_rec
+                    elif atype == "PLAY":
+                        w_pls += 0.25 * w_rec
+                elif prev_cc is not None and prev_cc >= 2:
+                    if atype == "CHALLENGE":
+                        w_chm += 0.65 * w_rec
+                    elif atype == "PLAY":
+                        w_plm += 0.25 * w_rec
+                else:
+                    if atype == "CHALLENGE":
+                        w_chu += 0.65 * w_rec
+                    elif atype == "PLAY":
+                        w_plu += 0.25 * w_rec
+            w_rec *= ev_decay
 
-            # Strong likelihood from count-conditioned revealed claims
-            n_rev = len(seat_reveals)
-            for idx, rev in enumerate(seat_reveals):
-                w_rec = recency_decay ** (n_rev - 1 - idx)
-                p_bluff = _clamp(
-                    spec.obs_p_bluff_given_single if rev.claimed_count == 1 else spec.obs_p_bluff_given_multi
-                )
-                lw += 1.8 * w_rec * math.log(p_bluff if rev.was_bluff else (1.0 - p_bluff))
-            log_weights.append(lw)
+        w_rsb = w_rst = w_rmb = w_rmt = 0.0
+        n_rev = len(seat_reveals)
+        w_rec = 1.0
+        for idx in range(n_rev - 1, -1, -1):
+            rev = seat_reveals[idx]
+            if rev.claimed_count == 1:
+                if rev.was_bluff:
+                    w_rsb += 1.8 * w_rec
+                else:
+                    w_rst += 1.8 * w_rec
+            else:
+                if rev.was_bluff:
+                    w_rmb += 1.8 * w_rec
+                else:
+                    w_rmt += 1.8 * w_rec
+            w_rec *= recency_decay
+
+        log_weights = [
+            (
+                w_pm * t[0] + w_ps * t[1]
+                + w_chs * t[2] + w_pls * t[3]
+                + w_chm * t[4] + w_plm * t[5]
+                + w_chu * t[6] + w_plu * t[7]
+                + w_rsb * t[8] + w_rst * t[9]
+                + w_rmb * t[10] + w_rmt * t[11]
+            )
+            for t in spec_terms
+        ]
 
         max_lw = max(log_weights)
         exps = [math.exp(lw - max_lw) for lw in log_weights]
         total = sum(exps)
+        inv_total = 1.0 / total
         posteriors[seat] = {
-            spec.archetype_id: exps[i] / total for i, spec in enumerate(archetypes)
+            spec.archetype_id: exps[i] * inv_total for i, spec in enumerate(archetypes)
         }
     return posteriors
 
@@ -173,6 +240,7 @@ def posterior_bluff_probability(
     obs: PlayerObservation,
     archetypes: Sequence[ArchetypeSpec] = V4_TRAIN_ARCHETYPES,
     recency_decay: float = 0.90,
+    recency_weighted_shrinkage: bool = False,
 ) -> float | None:
     """Zero-training exact Bayes' rule posterior bluff probability over archetypes + direct reveal shrinkage."""
     if obs.last_claim is None:
@@ -190,7 +258,10 @@ def posterior_bluff_probability(
             claimer_shots = p.shots_taken
             break
 
-    post = infer_opponent_posteriors(obs, archetypes=archetypes, recency_decay=recency_decay)[claim.claimer_seat]
+    ev_decay = max(recency_decay, 0.90) if recency_weighted_shrinkage else recency_decay
+    post = infer_opponent_posteriors(
+        obs, archetypes=archetypes, recency_decay=recency_decay, event_recency_decay=ev_decay
+    )[claim.claimer_seat]
     spec_by_id = {s.archetype_id: s for s in archetypes}
 
     p_bayes = sum(
@@ -199,17 +270,37 @@ def posterior_bluff_probability(
     )
 
     # Direct Beta-Binomial shrinkage on exact (seat, count_bucket) reveals for unseen extreme tells
-    prof = extract_count_conditioned_profile(obs)[str(claim.claimer_seat)]
-    if claim.claimed_count == 1 and prof["single_reveals"] > 0:
-        n_r = prof["single_reveals"]
-        emp = (prof["single_bluffs"] + 2.0 * p_bayes) / (n_r + 2.0)
-        w = min(0.65, n_r / (n_r + 2.0))
-        p_bayes = (1.0 - w) * p_bayes + w * emp
-    elif claim.claimed_count >= 2 and prof["multi_reveals"] > 0:
-        n_r = prof["multi_reveals"]
-        emp = (prof["multi_bluffs"] + 2.0 * p_bayes) / (n_r + 2.0)
-        w = min(0.65, n_r / (n_r + 2.0))
-        p_bayes = (1.0 - w) * p_bayes + w * emp
+    if recency_weighted_shrinkage:
+        is_single = claim.claimed_count == 1
+        bucket_revs = [
+            r for r in obs.past_rounds_history
+            if r.claimer_seat == claim.claimer_seat
+            and ((r.claimed_count == 1) if is_single else (r.claimed_count >= 2))
+        ]
+        if bucket_revs:
+            n_b = len(bucket_revs)
+            w_n = 0.0
+            w_bluffs = 0.0
+            for idx, rev in enumerate(bucket_revs):
+                w_rec = recency_decay ** (n_b - 1 - idx)
+                w_n += w_rec
+                if rev.was_bluff:
+                    w_bluffs += w_rec
+            emp = (w_bluffs + 2.0 * p_bayes) / (w_n + 2.0)
+            w = min(0.65, w_n / (w_n + 2.0))
+            p_bayes = (1.0 - w) * p_bayes + w * emp
+    else:
+        prof = extract_count_conditioned_profile(obs)[str(claim.claimer_seat)]
+        if claim.claimed_count == 1 and prof["single_reveals"] > 0:
+            n_r = prof["single_reveals"]
+            emp = (prof["single_bluffs"] + 2.0 * p_bayes) / (n_r + 2.0)
+            w = min(0.65, n_r / (n_r + 2.0))
+            p_bayes = (1.0 - w) * p_bayes + w * emp
+        elif claim.claimed_count >= 2 and prof["multi_reveals"] > 0:
+            n_r = prof["multi_reveals"]
+            emp = (prof["multi_bluffs"] + 2.0 * p_bayes) / (n_r + 2.0)
+            w = min(0.65, n_r / (n_r + 2.0))
+            p_bayes = (1.0 - w) * p_bayes + w * emp
 
     return min(0.99, max(0.01, p_bayes))
 
@@ -326,21 +417,67 @@ class CalibratedPosteriorBelief:
         self,
         archetypes: Sequence[ArchetypeSpec] = V4_TRAIN_ARCHETYPES,
         recency_decay: float = 0.90,
+        recency_weighted_shrinkage: bool = False,
     ) -> None:
         self.archetypes = tuple(archetypes)
         self.recency_decay = recency_decay
+        self.recency_weighted_shrinkage = bool(recency_weighted_shrinkage)
         self.weights: list[float] = [0.0] * 20
 
     def _features(self, obs: PlayerObservation) -> list[float]:
         base = extract_v4_belief_features(obs, include_history=True)
-        p_bayes = posterior_bluff_probability(obs, archetypes=self.archetypes, recency_decay=self.recency_decay)
-        if p_bayes is None:
+        if obs.last_claim is None:
             return base + [0.0, 0.0]
-        # Posterior confidence (1 - normalized entropy) measures how sharp opponent identification is
-        assert obs.last_claim is not None
-        post = infer_opponent_posteriors(obs, archetypes=self.archetypes, recency_decay=self.recency_decay)[
-            obs.last_claim.claimer_seat
-        ]
+        capacity = obs.hand_capacity_prior if obs.hand_capacity_prior is not None else 0.5
+        ev_decay = max(self.recency_decay, 0.90) if self.recency_weighted_shrinkage else self.recency_decay
+        post = infer_opponent_posteriors(
+            obs, archetypes=self.archetypes, recency_decay=self.recency_decay, event_recency_decay=ev_decay
+        )[obs.last_claim.claimer_seat]
+        if capacity <= 0.0:
+            p_bayes = 1.0
+        else:
+            claim = obs.last_claim
+            claimer_shots = 0
+            for p in obs.players_public_status:
+                if p.seat == claim.claimer_seat:
+                    claimer_shots = p.shots_taken
+                    break
+            p_bayes = sum(
+                post[spec.archetype_id] * _archetype_bayes_bluff_prob(spec, claim.claimed_count, capacity, claimer_shots)
+                for spec in self.archetypes
+            )
+            if self.recency_weighted_shrinkage:
+                is_single = claim.claimed_count == 1
+                bucket_revs = [
+                    r for r in obs.past_rounds_history
+                    if r.claimer_seat == claim.claimer_seat
+                    and ((r.claimed_count == 1) if is_single else (r.claimed_count >= 2))
+                ]
+                if bucket_revs:
+                    w_n = 0.0
+                    w_bluffs = 0.0
+                    w_rec = 1.0
+                    for idx in range(len(bucket_revs) - 1, -1, -1):
+                        w_n += w_rec
+                        if bucket_revs[idx].was_bluff:
+                            w_bluffs += w_rec
+                        w_rec *= self.recency_decay
+                    emp = (w_bluffs + 2.0 * p_bayes) / (w_n + 2.0)
+                    w = min(0.65, w_n / (w_n + 2.0))
+                    p_bayes = (1.0 - w) * p_bayes + w * emp
+            else:
+                prof = extract_count_conditioned_profile(obs)[str(claim.claimer_seat)]
+                if claim.claimed_count == 1 and prof["single_reveals"] > 0:
+                    n_r = prof["single_reveals"]
+                    emp = (prof["single_bluffs"] + 2.0 * p_bayes) / (n_r + 2.0)
+                    w = min(0.65, n_r / (n_r + 2.0))
+                    p_bayes = (1.0 - w) * p_bayes + w * emp
+                elif claim.claimed_count >= 2 and prof["multi_reveals"] > 0:
+                    n_r = prof["multi_reveals"]
+                    emp = (prof["multi_bluffs"] + 2.0 * p_bayes) / (n_r + 2.0)
+                    w = min(0.65, n_r / (n_r + 2.0))
+                    p_bayes = (1.0 - w) * p_bayes + w * emp
+            p_bayes = min(0.99, max(0.01, p_bayes))
         ent = -sum(v * math.log(max(1e-12, v)) for v in post.values())
         max_ent = math.log(max(2, len(post)))
         conf = max(0.0, min(1.0, 1.0 - ent / max_ent))
@@ -399,6 +536,7 @@ class CalibratedPosteriorBelief:
                     "contract": current_contract(method_version),
                     "method_version": method_version,
                     "recency_decay": self.recency_decay,
+                    "recency_weighted_shrinkage": self.recency_weighted_shrinkage,
                     "archetype_ids": [spec.archetype_id for spec in self.archetypes],
                     "weights": [round(float(w), 6) for w in self.weights],
                 },
@@ -420,7 +558,11 @@ class CalibratedPosteriorBelief:
             archetypes = tuple(ARCHETYPE_BY_ID[aid] for aid in arch_ids)
         else:
             archetypes = V4_TRAIN_ARCHETYPES
-        model = cls(archetypes=archetypes, recency_decay=float(data.get("recency_decay", 0.90)))
+        model = cls(
+            archetypes=archetypes,
+            recency_decay=float(data.get("recency_decay", 0.90)),
+            recency_weighted_shrinkage=bool(data.get("recency_weighted_shrinkage", False)),
+        )
         weights = [float(v) for v in data["weights"]]
         if len(weights) != 20 or not all(math.isfinite(w) for w in weights):
             raise ValueError("CalibratedPosteriorBelief weights must contain 20 finite floats.")
@@ -981,9 +1123,16 @@ def extract_v4_action_samples(
     return samples
 
 
-def _build_legal_actions_for_hand(own_hand: tuple[str, ...]) -> tuple[CandidateAction, ...]:
-    actions: list[CandidateAction] = [CandidateAction(action_id="A0", action_type="CHALLENGE")]
-    aid = 1
+def _build_legal_actions_for_hand(
+    own_hand: tuple[str, ...],
+    *,
+    include_challenge: bool = True,
+) -> tuple[CandidateAction, ...]:
+    actions: list[CandidateAction] = []
+    aid = 0
+    if include_challenge:
+        actions.append(CandidateAction(action_id="A0", action_type="CHALLENGE"))
+        aid = 1
     seen: set[tuple[str, ...]] = set()
     hand_list = list(sort_cards(own_hand))
     n = len(hand_list)
@@ -1136,7 +1285,8 @@ class PosteriorAdaptiveBotV5(BaseAgent):
         name: str = "v5_posterior_adaptive",
         archetypes: Sequence[ArchetypeSpec] = V5_TRAIN_ARCHETYPES,
         seed: int = 42,
-        recency_decay: float = 0.90,
+        recency_decay: float = 0.75,
+        recency_weighted_shrinkage: bool = True,
         belief_fn: Callable[[PlayerObservation], float] | None = None,
         mix_play_style: bool = True,
     ) -> None:
@@ -1144,6 +1294,7 @@ class PosteriorAdaptiveBotV5(BaseAgent):
         self.archetypes = tuple(archetypes)
         self.seed = seed
         self.recency_decay = recency_decay
+        self.recency_weighted_shrinkage = bool(recency_weighted_shrinkage)
         self.belief_fn = belief_fn
         self.mix_play_style = mix_play_style
         self._spec_by_id = {s.archetype_id: s for s in self.archetypes}
@@ -1155,7 +1306,12 @@ class PosteriorAdaptiveBotV5(BaseAgent):
             return 1.0
         if self.belief_fn is not None:
             return float(self.belief_fn(obs))
-        return posterior_bluff_probability(obs, archetypes=self.archetypes, recency_decay=self.recency_decay)
+        return posterior_bluff_probability(
+            obs,
+            archetypes=self.archetypes,
+            recency_decay=self.recency_decay,
+            recency_weighted_shrinkage=self.recency_weighted_shrinkage,
+        )
 
     def select_action(self, obs: PlayerObservation) -> Tuple[CandidateAction, AgentDecisionRecord]:
         rng = random.Random(_derive_seed(self.seed, obs.round_id, obs.step_id, obs.observer_seat))
@@ -1170,7 +1326,10 @@ class PosteriorAdaptiveBotV5(BaseAgent):
         )
         own_lethal = obs.own_next_shot_lethal_prob
         own_truth_cnt = sum(1 for c in obs.own_hand if is_card_truthful(c, obs.target_rank))
-        posteriors = infer_opponent_posteriors(obs, archetypes=self.archetypes, recency_decay=self.recency_decay)
+        ev_decay = max(self.recency_decay, 0.90) if self.recency_weighted_shrinkage else self.recency_decay
+        posteriors = infer_opponent_posteriors(
+            obs, archetypes=self.archetypes, recency_decay=self.recency_decay, event_recency_decay=ev_decay
+        )
         prof = extract_count_conditioned_profile(obs)
 
         next_seat = _next_active_seat(obs)
@@ -1236,22 +1395,37 @@ class PosteriorAdaptiveBotV5(BaseAgent):
                 chosen = truth_clears[0]
                 return chosen, self._record(obs, bluff_prob, chosen)
 
-            # Priority 2: Pure-junk 2-card dump ONLY when empirically verified that the next seat
-            # rarely hunts multi-card plays (prevents suicidal blind 3-card dumps into multi-hunters).
-            pure_multi_setups = [
+            # Priority 2: Split 2-card vs 3-card pure-junk dump thresholds (P2-8):
+            # 2-card pure-junk setups have much stronger capacity disguise than 3-card dumps.
+            pure_2c_setups = [
                 a for a in non_suicidal_pure_bluffs
-                if len(a.cards) >= 2 and (len(obs.own_hand) - len(a.cards) == own_truth_cnt) and own_truth_cnt <= 3
+                if len(a.cards) == 2 and (len(obs.own_hand) - 2 == own_truth_cnt) and own_truth_cnt <= 3
+            ]
+            pure_3c_setups = [
+                a for a in non_suicidal_pure_bluffs
+                if len(a.cards) == 3 and (len(obs.own_hand) - 3 == own_truth_cnt) and own_truth_cnt <= 3
             ]
             if (
-                pure_multi_setups
+                pure_2c_setups
+                and (
+                    (next_m_opp >= 1 and next_multi_ch <= 0.24)
+                    or (next_m_opp == 0 and next_multi_ch <= 0.22)
+                )
+                and (own_lethal < 0.35 or num_alive == 2)
+            ):
+                p_dump = 0.40 if num_alive == 2 else 0.26
+                if self.mix_play_style and rng.random() < p_dump:
+                    chosen = min(pure_2c_setups, key=lambda a: a.action_id)
+                    return chosen, self._record(obs, bluff_prob, chosen)
+            elif (
+                pure_3c_setups
                 and next_m_opp >= 2
                 and next_multi_ch <= 0.16
                 and (own_lethal < 0.35 or num_alive == 2)
             ):
                 p_dump = 0.35 if num_alive == 2 else 0.22
                 if self.mix_play_style and rng.random() < p_dump:
-                    # Prefer 2-card pure-junk dump over 3-card dump for much better capacity disguise
-                    chosen = min(pure_multi_setups, key=lambda a: (len(a.cards), a.action_id))
+                    chosen = min(pure_3c_setups, key=lambda a: a.action_id)
                     return chosen, self._record(obs, bluff_prob, chosen)
 
             # Priority 3: Truthful play preserving reserve truth cards (avoid self-inflicted truth=0)
@@ -1306,7 +1480,8 @@ def evaluate_v5_posterior_teacher_values(
     archetypes: Sequence[ArchetypeSpec] = V5_TRAIN_ARCHETYPES,
     num_rollouts: int = 24,
     rollout_seed: int = 1000,
-    recency_decay: float = 0.90,
+    recency_decay: float = 0.75,
+    recency_weighted_shrinkage: bool = True,
     belief_fn: Callable[[PlayerObservation], float] | None = None,
     candidate_actions: Sequence[CandidateAction] | None = None,
     win_weight: float = 0.70,
@@ -1321,7 +1496,10 @@ def evaluate_v5_posterior_teacher_values(
     """
     if not (0.0 <= challenge_hit_weight < 1.0 and 0.0 < win_weight <= 1.0 and win_weight + challenge_hit_weight <= 1.0 + 1e-12):
         raise ValueError("win_weight and challenge_hit_weight must be valid convex weights in [0, 1].")
-    posteriors = infer_opponent_posteriors(obs, archetypes=archetypes, recency_decay=recency_decay)
+    ev_decay = max(recency_decay, 0.90) if recency_weighted_shrinkage else recency_decay
+    posteriors = infer_opponent_posteriors(
+        obs, archetypes=archetypes, recency_decay=recency_decay, event_recency_decay=ev_decay
+    )
     target_bluff_prob = None
     if obs.last_claim is not None:
         if obs.hand_capacity_prior is not None and obs.hand_capacity_prior <= 0.0:
@@ -1330,7 +1508,12 @@ def evaluate_v5_posterior_teacher_values(
             target_bluff_prob = (
                 float(belief_fn(obs))
                 if belief_fn is not None
-                else posterior_bluff_probability(obs, archetypes=archetypes, recency_decay=recency_decay)
+                else posterior_bluff_probability(
+                    obs,
+                    archetypes=archetypes,
+                    recency_decay=recency_decay,
+                    recency_weighted_shrinkage=recency_weighted_shrinkage,
+                )
             )
     candidates = list(obs.legal_actions if candidate_actions is None else candidate_actions)
     legal = {a.action_id: a for a in obs.legal_actions}
@@ -1376,6 +1559,7 @@ def evaluate_v5_posterior_teacher_values(
                         archetypes=archetypes,
                         seed=_derive_seed(traj_seed, "actor", seat),
                         recency_decay=recency_decay,
+                        recency_weighted_shrinkage=recency_weighted_shrinkage,
                         belief_fn=belief_fn,
                     )
                 )
@@ -1427,10 +1611,15 @@ def generate_adaptive_v5_replays(
     archetypes: Sequence[ArchetypeSpec] = V5_TRAIN_ARCHETYPES,
     prefix: str = "train_v5",
     adaptive_seat_prob: float = 0.20,
+    switcher_seat_prob: float = 0.15,
 ) -> list[GameReplayBundle]:
-    """Generate deterministic v5 replays mixing 16 archetypes with strong PosteriorAdaptiveBotV5 seats."""
+    """Generate deterministic v5 replays mixing archetypes, MidGameSwitcherBot seats, and PosteriorAdaptiveBotV5 seats."""
     if num_games < 1:
         raise ValueError("num_games must be positive.")
+    if adaptive_seat_prob < 0.0 or switcher_seat_prob < 0.0 or adaptive_seat_prob + switcher_seat_prob > 1.0 + 1e-12:
+        raise ValueError("adaptive_seat_prob and switcher_seat_prob must be >= 0 and sum to <= 1.0.")
+    if switcher_seat_prob > 0.0 and len(archetypes) < 2:
+        raise ValueError("switcher_seat_prob > 0 requires at least 2 archetypes.")
     replays: list[GameReplayBundle] = []
     for index in range(num_games):
         game_id = f"{prefix}_{base_seed}_game_{index:05d}"
@@ -1439,12 +1628,37 @@ def generate_adaptive_v5_replays(
         agents: list[BaseAgent] = []
         for seat in range(4):
             seat_seed = _derive_seed(base_seed, "v5_policy", index, seat)
-            if adaptive_seat_prob > 0 and lineup_rng.random() < adaptive_seat_prob:
+            u = lineup_rng.random()
+            if adaptive_seat_prob > 0.0 and u < adaptive_seat_prob:
                 agents.append(
                     PosteriorAdaptiveBotV5(
                         name=f"v5_adaptive_seat{seat}",
                         archetypes=archetypes,
                         seed=seat_seed,
+                    )
+                )
+            elif switcher_seat_prob > 0.0 and u < adaptive_seat_prob + switcher_seat_prob:
+                early_spec = lineup_rng.choice(archetypes)
+                distinct_late = [
+                    s for s in archetypes
+                    if s.archetype_id != early_spec.archetype_id
+                    and (
+                        abs(s.obs_p_bluff_given_single - early_spec.obs_p_bluff_given_single) >= 0.20
+                        or abs(s.obs_p_bluff_given_multi - early_spec.obs_p_bluff_given_multi) >= 0.20
+                        or abs(s.single_challenge_base - early_spec.single_challenge_base) >= 0.25
+                        or abs(s.multi_challenge_base - early_spec.multi_challenge_base) >= 0.25
+                    )
+                ]
+                late_pool = distinct_late or [s for s in archetypes if s.archetype_id != early_spec.archetype_id]
+                late_spec = lineup_rng.choice(late_pool)
+                switch_round = lineup_rng.choice((3, 4, 5))
+                agents.append(
+                    MidGameSwitcherBot(
+                        early_spec,
+                        late_spec,
+                        switch_round=switch_round,
+                        seed=seat_seed,
+                        name=f"v5_switcher_{early_spec.archetype_id}_to_{late_spec.archetype_id}_r{switch_round}",
                     )
                 )
             else:
@@ -1479,7 +1693,12 @@ def make_v5_action_sample(
         quantized_p = None
     else:
         if teacher_p_bluff is None:
-            raw_p = posterior_bluff_probability(obs, archetypes=V5_TRAIN_ARCHETYPES)
+            raw_p = posterior_bluff_probability(
+                obs,
+                archetypes=V5_TRAIN_ARCHETYPES,
+                recency_decay=0.75,
+                recency_weighted_shrinkage=True,
+            )
         else:
             raw_p = float(teacher_p_bluff)
         if obs.hand_capacity_prior is not None and obs.hand_capacity_prior <= 0.0:
@@ -1490,6 +1709,7 @@ def make_v5_action_sample(
         action.action_id, method_version="adaptive_v5", p_bluff=quantized_p
     )
     validate_action_decision(obs, completion, method_version="adaptive_v5")
+    system_prompt, user_prompt = action_prompt_for_method(obs, "adaptive_v5")
     sample: dict[str, Any] = {
         "task": "action",
         "sample_id": f"{game_id}_r{obs.round_id}_s{obs.step_id}_action",
@@ -1499,8 +1719,8 @@ def make_v5_action_sample(
         "actor_seat": obs.observer_seat,
         "ablation_mode": obs.ablation_mode,
         "observation": obs.to_dict(),
-        "system": SYSTEM_PROMPT_V5,
-        "prompt": build_user_prompt(obs, include_count_profile=True, belief_coupled=True),
+        "system": system_prompt,
+        "prompt": user_prompt,
         "completion": completion,
         "teacher_p_bluff": quantized_p,
         "contract": current_contract("adaptive_v5"),
@@ -1548,6 +1768,7 @@ def extract_v5_belief_samples(
             label = point["pending_claim_was_bluff"]
             if not isinstance(label, bool):
                 raise ValueError("Belief labels must be actual boolean engine truth.")
+            system_prompt, user_prompt = belief_prompt_for_method(obs, "adaptive_v5")
             rows.append(
                 {
                     "task": "belief",
@@ -1558,8 +1779,8 @@ def extract_v5_belief_samples(
                     "actor_seat": obs.observer_seat,
                     "ablation_mode": "full",
                     "observation": obs.to_dict(),
-                    "system": BELIEF_SYSTEM_PROMPT_V5,
-                    "prompt": build_bluff_user_prompt(obs, include_count_profile=True),
+                    "system": system_prompt,
+                    "prompt": user_prompt,
                     "completion": str(int(label)),
                     "label": int(label),
                     "source": "engine_pending_claim_truth",
@@ -1576,16 +1797,19 @@ def _classify_v5_decision_regime(
     """Stratify v5 candidate points across the 4 decision regimes needed to prevent shortcut collapse."""
     own_truth = sum(1 for c in obs.own_hand if is_card_truthful(c, obs.target_rank))
     num_alive = sum(1 for p in obs.players_public_status if p.alive)
+    is_all_truth_clear = own_truth == len(obs.own_hand) and 1 <= len(obs.own_hand) <= 3
     if obs.last_claim is not None:
-        claimer_rem = obs.last_claim.claimer_remaining_cards
         if own_truth == 0:
             return "zero_truth"
         if (
             (p_bluff is not None and p_bluff >= 0.60)
-            or claimer_rem <= 2
             or (num_alive == 2 and p_bluff is not None and p_bluff >= 0.48)
         ):
             return "truth_challenge_critical"
+    if is_all_truth_clear:
+        return "endgame_clear"
+    if obs.last_claim is not None and obs.last_claim.claimer_remaining_cards <= 2:
+        return "truth_challenge_critical"
     if len(obs.own_hand) <= 3 or num_alive == 2:
         return "endgame_clear"
     return "regular"
@@ -1597,6 +1821,8 @@ def extract_v5_action_samples(
     *,
     belief_fn: Callable[[PlayerObservation], float] | None = None,
     archetypes: Sequence[ArchetypeSpec] = V5_TRAIN_ARCHETYPES,
+    recency_decay: float = 0.75,
+    recency_weighted_shrinkage: bool = True,
     num_rollouts: int = 24,
     margin: float = 0.04,
     seed: int = 42,
@@ -1617,7 +1843,12 @@ def extract_v5_action_samples(
             return 1.0
         if belief_fn is not None:
             return float(belief_fn(obs))
-        return posterior_bluff_probability(obs, archetypes=archetypes)
+        return posterior_bluff_probability(
+            obs,
+            archetypes=archetypes,
+            recency_decay=recency_decay,
+            recency_weighted_shrinkage=recency_weighted_shrinkage,
+        )
 
     for index, bundle in enumerate(bundles):
         quota = target_samples // len(bundles) + (index < target_samples % len(bundles))
@@ -1664,14 +1895,28 @@ def extract_v5_action_samples(
                 archetypes=archetypes,
                 num_rollouts=num_rollouts,
                 rollout_seed=_derive_seed(seed, "v5_teacher", bundle["game_id"], obs.round_id, obs.step_id),
+                recency_decay=recency_decay,
+                recency_weighted_shrinkage=recency_weighted_shrinkage,
                 belief_fn=belief_fn,
                 win_weight=win_weight,
                 challenge_hit_weight=challenge_hit_weight,
             )
             best = max(obs.legal_actions, key=lambda a: (values[a.action_id], a.action_type, a.cards))
-            advantage = values[best.action_id] - sum(values.values()) / len(values)
-            eff_margin = min(margin, 0.03) if regime != "regular" else margin
-            if advantage < eff_margin:
+            best_val = values[best.action_id]
+            worst_val = min(values.values())
+            advantage = best_val - sum(values.values()) / len(values)
+            spread = best_val - worst_val
+            own_truth = sum(1 for c in obs.own_hand if is_card_truthful(c, obs.target_rank))
+            is_all_truth_clear = own_truth == len(obs.own_hand) and 1 <= len(obs.own_hand) <= 3
+            if is_all_truth_clear:
+                keep = spread > 1e-9
+            elif regime != "regular":
+                keep = (advantage >= min(margin, 0.02)) or (
+                    best.action_type == "CHALLENGE" and spread >= min(margin, 0.03)
+                )
+            else:
+                keep = advantage >= margin
+            if not keep:
                 continue
             samples.append(
                 make_v5_action_sample(
@@ -1681,7 +1926,7 @@ def extract_v5_action_samples(
                     teacher_p_bluff=p_bluff,
                     rollout_candidate_values=values,
                     action_supervision_policy=action_supervision_policy,
-                    rollout_best_value=values[best.action_id],
+                    rollout_best_value=best_val,
                     rollout_advantage=advantage,
                     candidate_count=len(values),
                     teacher="calibrated_posterior_continuation_v5",
@@ -1698,17 +1943,24 @@ def build_v5_counterfactual_train_samples(
     *,
     belief_fn: Callable[[PlayerObservation], float] | None = None,
     archetypes: Sequence[ArchetypeSpec] = V5_TRAIN_ARCHETYPES,
+    recency_decay: float = 0.75,
+    recency_weighted_shrinkage: bool = True,
     seed: int = 42,
     num_rollouts: int = 24,
     action_supervision_policy: dict[str, Any] | None = None,
     win_weight: float = 0.70,
     challenge_hit_weight: float = 0.15,
 ) -> tuple[list[dict[str, Any]], list[str]]:
-    """Build 3-regime counterfactual train pairs explicitly breaking has_truth_card & count-prior shortcuts.
+    """Build 5-regime counterfactual train pairs breaking static shortcuts and training non-stationary adaptation.
 
-    - 50% truth>=1 challenge-flip pairs (own_truth in {1, 2, 3}): same hand, honest vs habitual bluffer history.
-    - 25% truth=0 anti-panic pairs (own_truth == 0): same 0-truth hand, ultra-honest (-> bluff) vs bluffer (-> challenge).
-    - 25% 50%/50% mirror count-tell pairs (AI-style 1c-bluff/multi-truth vs Human-style multi-bluff/1c-truth).
+    Allocation by `pair_idx % 20`:
+    - 40% (0..7)   `cf_truth_challenge_flip`: >=1 truth card, honest vs habitual bluffer claimer.
+    - 20% (8..11)  `cf_zero_truth_antipanic`: 0 truth cards, ultra-honest (-> bluff) vs bluffer (-> challenge).
+    - 15% (12..14) `cf_mirror_count_tell`: 50/50 mirror count-tell (single-bluff vs multi-bluff claimer).
+    - 15% (15..17) `cf_next_seat_exploit`: lead turn (`step_id=0, last_claim=None`) flipping next-seat hunting
+                   (`SingleHunter` 4/4 on 1c, 0/4 on 2~3c vs `MultiHunter` 0/4 on 1c, 4/4 on 2~3c).
+    - 10% (18..19) `cf_midgame_switch`: identical 3-truth / 3-bluff total reveals with reversed chronological order
+                   (R1~3 truth -> R4~6 bluff vs R1~3 bluff -> R4~6 truth).
     """
     if num_pairs <= 0:
         return [], []
@@ -1717,32 +1969,171 @@ def build_v5_counterfactual_train_samples(
     game_ids: list[str] = []
     ranks = ("Q", "K", "A")
 
-    def _predict_p(obs: PlayerObservation) -> float:
+    def _predict_p(obs: PlayerObservation) -> float | None:
+        if obs.last_claim is None:
+            return None
         if obs.hand_capacity_prior is not None and obs.hand_capacity_prior <= 0.0:
             return 1.0
         if belief_fn is not None:
             return float(belief_fn(obs))
-        p = posterior_bluff_probability(obs, archetypes=archetypes)
+        p = posterior_bluff_probability(
+            obs,
+            archetypes=archetypes,
+            recency_decay=recency_decay,
+            recency_weighted_shrinkage=recency_weighted_shrinkage,
+        )
         return 0.5 if p is None else float(p)
 
     for pair_idx in range(num_pairs):
         trank = ranks[pair_idx % 3]
         non_t = [r for r in ranks if r != trank]
-        mod4 = pair_idx % 4
-        if mod4 in (0, 1):
+        mod20 = pair_idx % 20
+        if mod20 < 8:
             regime = "cf_truth_challenge_flip"
+        elif mod20 < 12:
+            regime = "cf_zero_truth_antipanic"
+        elif mod20 < 15:
+            regime = "cf_mirror_count_tell"
+        elif mod20 < 18:
+            regime = "cf_next_seat_exploit"
+        else:
+            regime = "cf_midgame_switch"
+
+        if regime == "cf_next_seat_exploit":
+            # Lead turn (step_id=0, last_claim=None): flip Seat 1 next-seat count-bucket hunting
+            is_zero_truth_hide = (pair_idx % 2 == 0)
+            if is_zero_truth_hide:
+                hand_cards = [rng.choice(non_t) for _ in range(4)]
+            else:
+                hand_cards = [trank, trank, trank] + [rng.choice(non_t) for _ in range(2)]
+            own_hand = sort_cards(hand_cards)
+            num_alive = rng.choice((2, 2, 3))
+            own_shots = rng.randint(0, 2)
+            statuses = (
+                PlayerPublicInfo(seat=0, alive=True, hand_count=len(own_hand), shots_taken=own_shots),
+                PlayerPublicInfo(seat=1, alive=True, hand_count=5, shots_taken=rng.randint(1, 3)),
+                PlayerPublicInfo(seat=2, alive=(num_alive >= 3), hand_count=5 if num_alive >= 3 else 0, shots_taken=1 if num_alive >= 3 else 6),
+                PlayerPublicInfo(seat=3, alive=False, hand_count=0, shots_taken=6),
+            )
+            legal = _build_legal_actions_for_hand(own_hand, include_challenge=False)
+            actions_single_hunter = (
+                PublicEvent(1, 1, 0, "PLAY", 1, "Q", 4),
+                PublicEvent(1, 2, 1, "CHALLENGE", None, None, 5, forced_challenge=False),
+                PublicEvent(2, 1, 0, "PLAY", 2, "K", 3),
+                PublicEvent(2, 2, 1, "PLAY", 2, "K", 3),
+                PublicEvent(3, 1, 0, "PLAY", 1, "A", 4),
+                PublicEvent(3, 2, 1, "CHALLENGE", None, None, 5, forced_challenge=False),
+                PublicEvent(4, 1, 0, "PLAY", 2, "Q", 3),
+                PublicEvent(4, 2, 1, "PLAY", 2, "Q", 3),
+                PublicEvent(5, 1, 0, "PLAY", 1, "K", 4),
+                PublicEvent(5, 2, 1, "CHALLENGE", None, None, 5, forced_challenge=False),
+                PublicEvent(6, 1, 0, "PLAY", 2, "A", 3),
+                PublicEvent(6, 2, 1, "PLAY", 2, "A", 3),
+                PublicEvent(7, 1, 0, "PLAY", 1, "Q", 4),
+                PublicEvent(7, 2, 1, "CHALLENGE", None, None, 5, forced_challenge=False),
+                PublicEvent(8, 1, 0, "PLAY", 2, "K", 3),
+                PublicEvent(8, 2, 1, "PLAY", 2, "K", 3),
+            )
+            res_single_hunter = (
+                RoundResolution(1, "Q", 0, 1, 1, ("K",), True, True, 0, 0, 1, False),
+                RoundResolution(3, "A", 0, 1, 1, ("A",), False, False, 1, 0, 1, False),
+                RoundResolution(5, "K", 0, 1, 1, ("Q",), True, True, 0, 1, 2, False),
+                RoundResolution(7, "Q", 0, 1, 1, ("Q",), False, False, 1, 1, 2, False),
+            )
+            actions_multi_hunter = (
+                PublicEvent(1, 1, 0, "PLAY", 1, "Q", 4),
+                PublicEvent(1, 2, 1, "PLAY", 1, "Q", 4),
+                PublicEvent(2, 1, 0, "PLAY", 2, "K", 3),
+                PublicEvent(2, 2, 1, "CHALLENGE", None, None, 5, forced_challenge=False),
+                PublicEvent(3, 1, 0, "PLAY", 1, "A", 4),
+                PublicEvent(3, 2, 1, "PLAY", 1, "A", 4),
+                PublicEvent(4, 1, 0, "PLAY", 2, "Q", 3),
+                PublicEvent(4, 2, 1, "CHALLENGE", None, None, 5, forced_challenge=False),
+                PublicEvent(5, 1, 0, "PLAY", 1, "K", 4),
+                PublicEvent(5, 2, 1, "PLAY", 1, "K", 4),
+                PublicEvent(6, 1, 0, "PLAY", 2, "A", 3),
+                PublicEvent(6, 2, 1, "CHALLENGE", None, None, 5, forced_challenge=False),
+                PublicEvent(7, 1, 0, "PLAY", 1, "Q", 4),
+                PublicEvent(7, 2, 1, "PLAY", 1, "Q", 4),
+                PublicEvent(8, 1, 0, "PLAY", 2, "K", 3),
+                PublicEvent(8, 2, 1, "CHALLENGE", None, None, 5, forced_challenge=False),
+            )
+            res_multi_hunter = (
+                RoundResolution(2, "K", 0, 1, 2, ("Q", "A"), True, True, 0, 0, 1, False),
+                RoundResolution(4, "Q", 0, 1, 2, ("Q", "Q"), False, False, 1, 0, 1, False),
+                RoundResolution(6, "A", 0, 1, 2, ("K", "Q"), True, True, 0, 1, 2, False),
+                RoundResolution(8, "K", 0, 1, 2, ("K", "K"), False, False, 1, 1, 2, False),
+            )
+            lead_arms = (
+                ("next_single_hunter", actions_single_hunter, res_single_hunter),
+                ("next_multi_hunter", actions_multi_hunter, res_multi_hunter),
+            )
+            for tag, p_actions, p_res in lead_arms:
+                gid = f"cf_v5_{seed}_{pair_idx:04d}_{tag}"
+                game_ids.append(gid)
+                obs = PlayerObservation(
+                    round_id=9,
+                    step_id=0,
+                    observer_seat=0,
+                    target_rank=trank,
+                    own_hand=own_hand,
+                    own_played_cards_this_round=(),
+                    players_public_status=statuses,
+                    last_claim=None,
+                    current_round_history=(),
+                    past_rounds_history=p_res,
+                    legal_actions=legal,
+                    past_public_actions=p_actions,
+                    ablation_mode="full",
+                )
+                p_bluff = _predict_p(obs)
+                values = evaluate_v5_posterior_teacher_values(
+                    obs,
+                    archetypes=archetypes,
+                    num_rollouts=num_rollouts,
+                    rollout_seed=_derive_seed(seed, "cf_v5_teacher", pair_idx, tag),
+                    recency_decay=recency_decay,
+                    recency_weighted_shrinkage=recency_weighted_shrinkage,
+                    belief_fn=belief_fn,
+                    win_weight=win_weight,
+                    challenge_hit_weight=challenge_hit_weight,
+                )
+                best = max(obs.legal_actions, key=lambda a: (values[a.action_id], a.action_type, a.cards))
+                advantage = values[best.action_id] - sum(values.values()) / len(values)
+                samples.append(
+                    make_v5_action_sample(
+                        obs,
+                        best,
+                        gid,
+                        teacher_p_bluff=p_bluff,
+                        rollout_candidate_values=values,
+                        action_supervision_policy=action_supervision_policy,
+                        rollout_best_value=values[best.action_id],
+                        rollout_advantage=advantage,
+                        candidate_count=len(values),
+                        teacher="calibrated_posterior_continuation_v5",
+                        source="v5_counterfactual_history_pair",
+                        decision_regime=regime,
+                        history_critical=True,
+                    )
+                )
+            continue
+
+        if regime == "cf_truth_challenge_flip":
             own_truth_cnt = rng.choice((1, 1, 2))
             claimed_count = rng.choice((1, 2, 2, 3))
             num_alive = rng.choice((2, 2, 3))
-        elif mod4 == 2:
-            regime = "cf_zero_truth_antipanic"
+        elif regime == "cf_zero_truth_antipanic":
             own_truth_cnt = 0
             claimed_count = rng.choice((1, 1, 2))
             num_alive = rng.choice((2, 2, 3))
-        else:
-            regime = "cf_mirror_count_tell"
+        elif regime == "cf_mirror_count_tell":
             own_truth_cnt = rng.choice((0, 1, 1, 2))
             claimed_count = rng.choice((1, 2, 2, 3))
+            num_alive = rng.choice((2, 2, 3))
+        else:  # cf_midgame_switch
+            own_truth_cnt = rng.choice((0, 1, 1, 2))
+            claimed_count = rng.choice((1, 2, 2))
             num_alive = rng.choice((2, 2, 3))
 
         hand_len = rng.choice((4, 5, 5)) if own_truth_cnt < 3 else 5
@@ -1801,6 +2192,33 @@ def build_v5_counterfactual_train_samples(
                 RoundResolution(6, "A", 1, 0, 1, ("A",), False, False, 0, 2, 3, False),
             )
             pair_defs = (("ai_style_mt", hist_a), ("human_style_mb", hist_b))
+        elif regime == "cf_midgame_switch":
+            c = claimed_count
+            past_actions = (
+                PublicEvent(1, 1, 1, "PLAY", c, "Q", max(0, 5 - c)),
+                PublicEvent(2, 1, 1, "PLAY", c, "K", max(0, 5 - c)),
+                PublicEvent(3, 1, 1, "PLAY", c, "A", max(0, 5 - c)),
+                PublicEvent(4, 1, 1, "PLAY", c, "Q", max(0, 5 - c)),
+                PublicEvent(5, 1, 1, "PLAY", c, "K", max(0, 5 - c)),
+                PublicEvent(6, 1, 1, "PLAY", c, "A", max(0, 5 - c)),
+            )
+            hist_to_bluffer = (
+                RoundResolution(1, "Q", 1, 0, c, tuple(["Q"] * c), False, False, 0, 0, 1, False),
+                RoundResolution(2, "K", 1, 0, c, tuple(["K"] * c), False, False, 0, 1, 2, False),
+                RoundResolution(3, "A", 1, 0, c, tuple(["A"] * c), False, False, 0, 2, 3, False),
+                RoundResolution(4, "Q", 1, 0, c, tuple(["K"] * c), True, True, 1, 0, 1, False),
+                RoundResolution(5, "K", 1, 0, c, tuple(["A"] * c), True, True, 1, 1, 2, False),
+                RoundResolution(6, "A", 1, 0, c, tuple(["Q"] * c), True, True, 1, 2, 3, False),
+            )
+            hist_to_honest = (
+                RoundResolution(1, "Q", 1, 0, c, tuple(["K"] * c), True, True, 1, 0, 1, False),
+                RoundResolution(2, "K", 1, 0, c, tuple(["A"] * c), True, True, 1, 1, 2, False),
+                RoundResolution(3, "A", 1, 0, c, tuple(["Q"] * c), True, True, 1, 2, 3, False),
+                RoundResolution(4, "Q", 1, 0, c, tuple(["Q"] * c), False, False, 0, 0, 1, False),
+                RoundResolution(5, "K", 1, 0, c, tuple(["K"] * c), False, False, 0, 1, 2, False),
+                RoundResolution(6, "A", 1, 0, c, tuple(["A"] * c), False, False, 0, 2, 3, False),
+            )
+            pair_defs = (("switched_to_bluffer", hist_to_bluffer), ("switched_to_honest", hist_to_honest))
         else:
             # Flip Seat 1 between consistently honest on claimed_count vs habitual bluffer on claimed_count
             c = claimed_count
@@ -1854,6 +2272,8 @@ def build_v5_counterfactual_train_samples(
                 archetypes=archetypes,
                 num_rollouts=num_rollouts,
                 rollout_seed=_derive_seed(seed, "cf_v5_teacher", pair_idx, tag),
+                recency_decay=recency_decay,
+                recency_weighted_shrinkage=recency_weighted_shrinkage,
                 belief_fn=belief_fn,
                 win_weight=win_weight,
                 challenge_hit_weight=challenge_hit_weight,

@@ -68,7 +68,12 @@ def _event_text(event: Any) -> str:
     return f"R{event.round_id}/Step{event.step_id}:Seat{event.actor_seat}->{event.action_type}{detail}"
 
 
-def render_observation(obs: PlayerObservation, *, include_count_profile: bool = False) -> str:
+def render_observation(
+    obs: PlayerObservation,
+    *,
+    include_count_profile: bool = False,
+    include_habit_focus: bool = False,
+) -> str:
     """Same factual context for both tasks; no private run identifier or seed."""
     lines = [f"=== 对局状态 [Round={obs.round_id} | Step={obs.step_id}] ===",
              f"你的座位: Seat {obs.observer_seat} | 本局目标牌: {obs.target_rank} (JOKER视为真牌)",
@@ -92,6 +97,11 @@ def render_observation(obs: PlayerObservation, *, include_count_profile: bool = 
         if include_count_profile:
             from liars_agent.training.adaptive_opponents import render_count_conditioned_summary
             lines.append(render_count_conditioned_summary(obs))
+        if include_habit_focus:
+            from liars_agent.training.adaptive_opponents import render_v5_habit_focus
+            habit_focus = render_v5_habit_focus(obs)
+            if habit_focus:
+                lines.append(habit_focus)
         lines.append("过往小局完整公开动作: " + (" ; ".join(_event_text(e) for e in obs.past_public_actions) or "无"))
         lines.append("过往小局亮牌历史: " + (" ; ".join(
             f"R{r.round_id}(目标{r.target_rank}): Seat{r.challenger_seat}质疑Seat{r.claimer_seat}声称{r.claimed_count}张, "
@@ -107,8 +117,16 @@ def build_user_prompt(
     *,
     include_count_profile: bool = False,
     belief_coupled: bool = False,
+    include_habit_focus: bool = False,
 ) -> str:
-    lines = [render_observation(obs, include_count_profile=include_count_profile), "可选合法候选动作:"]
+    lines = [
+        render_observation(
+            obs,
+            include_count_profile=include_count_profile,
+            include_habit_focus=include_habit_focus,
+        ),
+        "可选合法候选动作:",
+    ]
     for action in obs.legal_actions:
         detail = "CHALLENGE (质疑上家出牌)" if action.action_type == "CHALLENGE" else f"PLAY {list(action.cards)} (声称打出 {len(action.cards)} 张 {obs.target_rank})"
         lines.append(f"  - {action.action_id}: {detail}")
@@ -122,18 +140,29 @@ def build_user_prompt(
     return "\n".join(lines)
 
 
-def build_bluff_user_prompt(obs: PlayerObservation, *, include_count_profile: bool = False) -> str:
+def build_bluff_user_prompt(
+    obs: PlayerObservation,
+    *,
+    include_count_profile: bool = False,
+    include_habit_focus: bool = False,
+) -> str:
     if obs.last_claim is None:
         raise ValueError("Binary bluff scoring requires a pending claim.")
     return (
-        render_observation(obs, include_count_profile=include_count_profile)
+        render_observation(
+            obs,
+            include_count_profile=include_count_profile,
+            include_habit_focus=include_habit_focus,
+        )
         + "\n最近一手是否含假牌？仅回答 0（全真）或 1（诈唬）："
     )
 
 
 def action_prompt_for_method(obs: PlayerObservation, method_version: str = "v2") -> tuple[str, str]:
     if method_version == "adaptive_v5":
-        return SYSTEM_PROMPT_V5, build_user_prompt(obs, include_count_profile=True, belief_coupled=True)
+        return SYSTEM_PROMPT_V5, build_user_prompt(
+            obs, include_count_profile=True, belief_coupled=True, include_habit_focus=True
+        )
     if method_version == "adaptive_v4":
         return SYSTEM_PROMPT_V4, build_user_prompt(obs, include_count_profile=True)
     if method_version == "v2":
@@ -143,7 +172,9 @@ def action_prompt_for_method(obs: PlayerObservation, method_version: str = "v2")
 
 def belief_prompt_for_method(obs: PlayerObservation, method_version: str = "v2") -> tuple[str, str]:
     if method_version == "adaptive_v5":
-        return BELIEF_SYSTEM_PROMPT_V5, build_bluff_user_prompt(obs, include_count_profile=True)
+        return BELIEF_SYSTEM_PROMPT_V5, build_bluff_user_prompt(
+            obs, include_count_profile=True, include_habit_focus=True
+        )
     if method_version == "adaptive_v4":
         return BELIEF_SYSTEM_PROMPT_V4, build_bluff_user_prompt(obs, include_count_profile=True)
     if method_version == "v2":

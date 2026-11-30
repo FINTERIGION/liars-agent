@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import inspect
 import json
 import math
@@ -44,6 +44,7 @@ class RLStepRecord:
     claim_count: int = 0
     cleared_hand: bool = False
     forced_trap_succeeded: bool = False
+    pending_claim_was_bluff: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -95,6 +96,180 @@ def _iter_jsonl(path: Path):
                 yield json.loads(line)
 
 
+def _binary_roc_auc(pairs: Sequence[tuple[float, int]]) -> float | None:
+    """Compute exact Mann-Whitney ROC-AUC over `(probability, binary_label)` pairs."""
+    pos = [p for p, y in pairs if y == 1]
+    neg = [p for p, y in pairs if y == 0]
+    if not pos or not neg:
+        return None
+    wins = 0.0
+    for pp in pos:
+        for pn in neg:
+            if pp > pn:
+                wins += 1.0
+            elif pp == pn:
+                wins += 0.5
+    return wins / (len(pos) * len(neg))
+
+
+def _decode_consistent_prefixes(
+    completion_token_ids: Sequence[int], tokenizer: Any
+) -> tuple[str, list[str]] | None:
+    """Incrementally decode completion prefixes; returns None if tokenizer decoding is inconsistent.
+
+    Allows non-decreasing prefix lengths (`>=`) so EOS-terminated sequences (where `<|im_end|>`
+    decodes to empty string under `skip_special_tokens=True`) remain valid.
+    """
+    if not completion_token_ids or tokenizer is None or not hasattr(tokenizer, "decode"):
+        return None
+    ids = [int(t) for t in completion_token_ids]
+
+    def _dec(seq: Sequence[int]) -> str | None:
+        try:
+            out = tokenizer.decode(list(seq), skip_special_tokens=True)
+        except TypeError:
+            try:
+                out = tokenizer.decode(list(seq))
+            except Exception:
+                return None
+        except Exception:
+            return None
+        return out if isinstance(out, str) else None
+
+    full_text = _dec(ids)
+    if full_text is None:
+        return None
+    prefixes: list[str] = []
+    prev_len = 0
+    for i in range(1, len(ids) + 1):
+        pref = _dec(ids[:i])
+        if pref is None or len(pref) < prev_len or not full_text.startswith(pref):
+            return None
+        prefixes.append(pref)
+        prev_len = len(pref)
+    if not prefixes or prefixes[-1] != full_text:
+        return None
+    return full_text, prefixes
+
+
+def find_action_token_start(completion_token_ids: Sequence[int], tokenizer: Any) -> int:
+    """Locate the first completion token covering the value after `\"chosen_action_id\":`.
+
+    Returns 0 when no consistent boundary can be localized (safe fallback to full-sequence advantage).
+    """
+    decoded = _decode_consistent_prefixes(completion_token_ids, tokenizer)
+    if decoded is None:
+        return 0
+    full_text, prefixes = decoded
+    key = '"chosen_action_id"'
+    key_pos = full_text.find(key)
+    if key_pos < 0:
+        return 0
+    colon_pos = full_text.find(":", key_pos + len(key))
+    if colon_pos < 0:
+        return 0
+    target_char = colon_pos + 1
+    while target_char < len(full_text) and full_text[target_char].isspace():
+        target_char += 1
+    if target_char >= len(full_text):
+        return 0
+    for i, pref in enumerate(prefixes):
+        if len(pref) > target_char:
+            return i
+    return 0
+
+
+def find_p_bluff_value_span(
+    completion_token_ids: Sequence[int], tokenizer: Any
+) -> tuple[int, int] | None:
+    """Tightly locate the numeric `p_bluff` value token span `[val_start, val_end)`.
+
+    Strictly verifies that the span never leaks left across the colon after `\"p_bluff\"`
+    nor right into `\"chosen_action_id\"`. Returns None for `null`, malformed text, or merged tokens.
+    """
+    decoded = _decode_consistent_prefixes(completion_token_ids, tokenizer)
+    if decoded is None:
+        return None
+    full_text, prefixes = decoded
+    p_key = '"p_bluff"'
+    c_key = '"chosen_action_id"'
+    p_pos = full_text.find(p_key)
+    key_pos = full_text.find(c_key)
+    if p_pos < 0 or key_pos < 0 or p_pos >= key_pos:
+        return None
+    p_colon = full_text.find(":", p_pos + len(p_key))
+    if p_colon < 0 or p_colon >= key_pos:
+        return None
+    val_char_start = p_colon + 1
+    while val_char_start < key_pos and full_text[val_char_start].isspace():
+        val_char_start += 1
+    if val_char_start >= key_pos:
+        return None
+    try:
+        val, length = json.JSONDecoder().raw_decode(full_text[val_char_start:])
+    except (ValueError, json.JSONDecodeError):
+        return None
+    if type(val) not in (int, float) or not math.isfinite(float(val)) or not 0.0 <= float(val) <= 1.0:
+        return None
+    val_char_end = val_char_start + length
+    if val_char_end > key_pos:
+        return None
+    val_start: int | None = None
+    val_end: int | None = None
+    for i, pref in enumerate(prefixes):
+        if val_start is None and len(pref) > val_char_start:
+            val_start = i
+        if len(pref) >= val_char_end:
+            val_end = i + 1
+            break
+    if val_start is None or val_end is None or val_start >= val_end:
+        return None
+    if val_start == 0 or len(prefixes[val_start - 1]) < p_colon + 1:
+        return None
+    if len(prefixes[val_end - 1]) > key_pos:
+        return None
+    return val_start, val_end
+
+
+def compute_belief_brier_advantages(
+    steps: Sequence[RLStepRecord],
+    *,
+    clip_advantage: float = 3.0,
+) -> list[float]:
+    """GDPO independent step-batch Leave-One-Out (LOO) Brier advantages for inline `p_bluff`.
+
+    Uses strictly proper Brier reward `r_i = 1.0 - (p_i - y_i)^2` with a Leave-One-Out baseline
+    so `E[r_i - b_{-i}]` remains uniquely maximized at `p_i = P(y_i = 1 | obs_i)`.
+    Returns a list aligned with `steps` (0.0 for ineligible steps or when `n < 2` / `std < 1e-6`).
+    """
+    advs = [0.0] * len(steps)
+    eligible: list[tuple[int, float]] = []
+    for idx, st in enumerate(steps):
+        if (
+            not st.was_fallback
+            and st.inline_p_bluff is not None
+            and isinstance(st.pending_claim_was_bluff, bool)
+            and math.isfinite(st.inline_p_bluff)
+        ):
+            y = 1.0 if st.pending_claim_was_bluff else 0.0
+            p = min(1.0, max(0.0, float(st.inline_p_bluff)))
+            r = 1.0 - (p - y) ** 2
+            eligible.append((idx, r))
+    n = len(eligible)
+    if n < 2:
+        return advs
+    total = sum(r for _, r in eligible)
+    mean_all = total / n
+    std = math.sqrt(sum((r - mean_all) ** 2 for _, r in eligible) / n)
+    if std < 1e-6:
+        return advs
+    for idx, r in eligible:
+        loo_baseline = (total - r) / (n - 1)
+        val = max(-clip_advantage, min(clip_advantage, (r - loo_baseline) / std))
+        advs[idx] = float(val)
+    return advs
+
+
 def build_rl_datum(
     prompt_token_ids: Sequence[int],
     completion_token_ids: Sequence[int],
@@ -102,6 +277,8 @@ def build_rl_datum(
     advantage: float,
     backend: TinkerBackend,
     max_seq_length: int,
+    *,
+    token_advantages: Sequence[float] | None = None,
 ) -> Any:
     """Construct a Tinker RL Datum (`target_tokens`, `logprobs`, `advantages`) with prompt masking."""
     prompt_ids = [int(t) for t in prompt_token_ids]
@@ -115,8 +292,16 @@ def build_rl_datum(
         raise ValueError("completion_token_ids and completion_logprobs must have the same length.")
     if any(not math.isfinite(lp) or lp > 1e-6 for lp in comp_lps):
         raise ValueError("completion_logprobs must be finite and nonpositive.")
-    if not math.isfinite(advantage):
-        raise ValueError("RL advantage must be finite.")
+    if token_advantages is not None:
+        if len(token_advantages) != len(comp_ids):
+            raise ValueError("token_advantages must have the same length as completion_token_ids.")
+        comp_advs = [float(a) for a in token_advantages]
+        if any(not math.isfinite(a) for a in comp_advs):
+            raise ValueError("RL token_advantages must be finite.")
+    else:
+        if not math.isfinite(advantage):
+            raise ValueError("RL advantage must be finite.")
+        comp_advs = [float(advantage)] * len(comp_ids)
     full_tokens = prompt_ids + comp_ids
     if len(full_tokens) > max_seq_length:
         raise ValueError(
@@ -125,7 +310,7 @@ def build_rl_datum(
     pad_len = len(prompt_ids) - 1
     target_tokens = full_tokens[1:]
     aligned_logprobs = [0.0] * pad_len + comp_lps
-    aligned_advantages = [0.0] * pad_len + [float(advantage)] * len(comp_ids)
+    aligned_advantages = [0.0] * pad_len + comp_advs
     return backend.sdk.Datum(
         model_input=backend.sdk.ModelInput.from_ints(full_tokens[:-1]),
         loss_fn_inputs={
@@ -134,6 +319,13 @@ def build_rl_datum(
             "advantages": aligned_advantages,
         },
     )
+
+
+def _episode_max_round(episode: RLEpisodeResult) -> int:
+    max_round = max((s.round_id for s in episode.steps), default=1)
+    if episode.round_penalized_seat:
+        max_round = max(max_round, max(episode.round_penalized_seat.keys()))
+    return max_round
 
 
 def compute_step_returns(
@@ -153,9 +345,7 @@ def compute_step_returns(
     if not 0.0 < gamma <= 1.0:
         raise ValueError("gamma must be in (0, 1].")
     win_reward = 1.0 if episode.won else 0.0
-    max_round = max((s.round_id for s in episode.steps), default=1)
-    if episode.round_penalized_seat:
-        max_round = max(max_round, max(episode.round_penalized_seat.keys()))
+    max_round = _episode_max_round(episode)
     returns: list[float] = []
     for step in episode.steps:
         rounds_to_end = max(0, max_round - step.round_id)
@@ -201,7 +391,11 @@ def compute_group_relative_advantages(
     low_belief_panic_miss_penalty: float = 0.0,
     forced_trap_bonus: float = 0.0,
 ) -> tuple[list[tuple[RLStepRecord, float]], dict[str, float]]:
-    """GRPO group-relative normalization across paired rollouts sharing an env seed & lineup."""
+    """GRPO group-relative normalization centering episode win outcomes BEFORE round discounting.
+
+    Centering `(win_val - mean_win)` prior to applying `gamma ** (max_round - round_id)` eliminates
+    early-round sign inversion on long winning episodes while preserving stronger late-round credit.
+    """
     if not episodes:
         return [], {"mean_return": 0.0, "std_return": 0.0, "kept_steps": 0}
     per_ep_returns = [
@@ -224,22 +418,54 @@ def compute_group_relative_advantages(
         for ep, rets in zip(episodes, per_ep_returns)
     ]
     mean_r = sum(ep_scores) / len(ep_scores)
-    var_r = sum((s - mean_r) ** 2 for s in ep_scores) / len(ep_scores)
-    std_r = math.sqrt(var_r)
 
-    all_step_returns = [r for rets in per_ep_returns for r in rets]
-    if not all_step_returns:
+    per_ep_local = [
+        compute_step_returns(
+            ep,
+            win_weight=0.0,
+            round_survival_weight=round_survival_weight,
+            fallback_penalty=fallback_penalty,
+            gamma=gamma,
+            challenge_hit_bonus=challenge_hit_bonus,
+            caught_bluff_penalty=caught_bluff_penalty,
+            truth_challenge_hit_bonus=truth_challenge_hit_bonus,
+            low_belief_panic_miss_penalty=low_belief_panic_miss_penalty,
+            forced_trap_bonus=forced_trap_bonus,
+        )
+        for ep in episodes
+    ]
+    all_local = [r for rets in per_ep_local for r in rets]
+    if not all_local:
         return [], {"mean_return": mean_r, "std_return": 0.0, "kept_steps": 0}
-    step_mean = sum(all_step_returns) / len(all_step_returns)
-    step_std = math.sqrt(sum((r - step_mean) ** 2 for r in all_step_returns) / len(all_step_returns))
-    denom = max(std_r, step_std)
+
+    mean_win = sum(1.0 if ep.won else 0.0 for ep in episodes) / len(episodes)
+    local_mean = sum(all_local) / len(all_local)
+
+    per_ep_u: list[list[float]] = []
+    ep_u_means: list[float] = []
+    for ep, local_rets in zip(episodes, per_ep_local):
+        win_val = 1.0 if ep.won else 0.0
+        win_centered = win_val - mean_win
+        max_round = _episode_max_round(ep)
+        u_list: list[float] = []
+        for step, loc_r in zip(ep.steps, local_rets):
+            disc = gamma ** max(0, max_round - step.round_id)
+            u_list.append(win_weight * disc * win_centered + (loc_r - local_mean))
+        per_ep_u.append(u_list)
+        ep_u_means.append((sum(u_list) / len(u_list)) if u_list else (win_weight * win_centered))
+
+    ep_u_avg = sum(ep_u_means) / len(ep_u_means)
+    ep_std = math.sqrt(sum((m - ep_u_avg) ** 2 for m in ep_u_means) / len(ep_u_means))
+    all_u = [u for u_list in per_ep_u for u in u_list]
+    step_rms = math.sqrt(sum(u * u for u in all_u) / len(all_u))
+    denom = max(ep_std, step_rms)
     if denom < 1e-6:
         return [], {"mean_return": mean_r, "std_return": 0.0, "kept_steps": 0}
 
     pairs: list[tuple[RLStepRecord, float]] = []
-    for ep, rets in zip(episodes, per_ep_returns):
-        for step, r in zip(ep.steps, rets):
-            adv = max(-clip_advantage, min(clip_advantage, (r - step_mean) / denom))
+    for ep, u_list in zip(episodes, per_ep_u):
+        for step, u in zip(ep.steps, u_list):
+            adv = max(-clip_advantage, min(clip_advantage, u / denom))
             pairs.append((step, float(adv)))
     return pairs, {"mean_return": mean_r, "std_return": denom, "kept_steps": len(pairs)}
 
@@ -416,29 +642,26 @@ def _run_single_rl_episode(
             )
         agent = lineup[turn]
         assert agent is not None
+        pending_bluff: bool | None = (
+            bool(engine.pending_play.is_bluff)
+            if (turn == seat and obs.last_claim is not None and engine.pending_play is not None)
+            else None
+        )
+        prev_recorded_len = len(actor.recorded_steps)
         act, rec = agent.select_action(obs)
+        if record_steps and turn == seat and len(actor.recorded_steps) > prev_recorded_len:
+            actor.recorded_steps[-1] = replace(
+                actor.recorded_steps[-1],
+                pending_claim_was_bluff=pending_bluff,
+            )
         res = engine.step(act, rec)
         if res is not None:
             round_penalized[res.round_id] = res.penalized_seat
             if record_steps and actor.recorded_steps:
                 if turn == seat and actor.recorded_steps[-1].action_type == "CHALLENGE":
-                    last = actor.recorded_steps[-1]
-                    actor.recorded_steps[-1] = RLStepRecord(
-                        round_id=last.round_id,
-                        step_id=last.step_id,
-                        prompt_token_ids=last.prompt_token_ids,
-                        completion_token_ids=last.completion_token_ids,
-                        completion_logprobs=last.completion_logprobs,
-                        action_type=last.action_type,
-                        was_fallback=last.was_fallback,
+                    actor.recorded_steps[-1] = replace(
+                        actor.recorded_steps[-1],
                         challenge_succeeded=res.challenge_succeeded,
-                        was_bluff_play=last.was_bluff_play,
-                        had_truth_card=last.had_truth_card,
-                        caught_bluff_this_round=last.caught_bluff_this_round,
-                        inline_p_bluff=last.inline_p_bluff,
-                        claim_count=last.claim_count,
-                        cleared_hand=last.cleared_hand,
-                        forced_trap_succeeded=last.forced_trap_succeeded,
                     )
                 elif res.claimer_seat == seat and res.was_bluff and res.challenge_succeeded:
                     # Mark our most recent bluff play in this round as caught
@@ -447,23 +670,7 @@ def _run_single_rl_episode(
                         if st.round_id != res.round_id:
                             break
                         if st.action_type == "PLAY" and st.was_bluff_play:
-                            actor.recorded_steps[idx] = RLStepRecord(
-                                round_id=st.round_id,
-                                step_id=st.step_id,
-                                prompt_token_ids=st.prompt_token_ids,
-                                completion_token_ids=st.completion_token_ids,
-                                completion_logprobs=st.completion_logprobs,
-                                action_type=st.action_type,
-                                was_fallback=st.was_fallback,
-                                challenge_succeeded=st.challenge_succeeded,
-                                was_bluff_play=st.was_bluff_play,
-                                had_truth_card=st.had_truth_card,
-                                caught_bluff_this_round=True,
-                                inline_p_bluff=st.inline_p_bluff,
-                                claim_count=st.claim_count,
-                                cleared_hand=st.cleared_hand,
-                                forced_trap_succeeded=st.forced_trap_succeeded,
-                            )
+                            actor.recorded_steps[idx] = replace(st, caught_bluff_this_round=True)
                             break
                 elif res.claimer_seat == seat and res.forced_challenge and not res.challenge_succeeded:
                     # Mark our hand-clearing truth trap play in this round
@@ -472,23 +679,7 @@ def _run_single_rl_episode(
                         if st.round_id != res.round_id:
                             break
                         if st.action_type == "PLAY" and st.cleared_hand:
-                            actor.recorded_steps[idx] = RLStepRecord(
-                                round_id=st.round_id,
-                                step_id=st.step_id,
-                                prompt_token_ids=st.prompt_token_ids,
-                                completion_token_ids=st.completion_token_ids,
-                                completion_logprobs=st.completion_logprobs,
-                                action_type=st.action_type,
-                                was_fallback=st.was_fallback,
-                                challenge_succeeded=st.challenge_succeeded,
-                                was_bluff_play=st.was_bluff_play,
-                                had_truth_card=st.had_truth_card,
-                                caught_bluff_this_round=st.caught_bluff_this_round,
-                                inline_p_bluff=st.inline_p_bluff,
-                                claim_count=st.claim_count,
-                                cleared_hand=st.cleared_hand,
-                                forced_trap_succeeded=True,
-                            )
+                            actor.recorded_steps[idx] = replace(st, forced_trap_succeeded=True)
                             break
     return RLEpisodeResult(
         game_id=engine.game_id,
@@ -610,6 +801,21 @@ def evaluate_rl_policy_on_validation(
     multi_plays = [s for s in plays if s.claim_count >= 2]
     multi_bluffs = sum(1 for s in multi_plays if s.was_bluff_play)
     hand_clears = sum(1 for s in plays if s.cleared_hand)
+    inline_pairs = [
+        (min(1.0, max(0.0, float(s.inline_p_bluff))), int(s.pending_claim_was_bluff))
+        for s in steps
+        if not s.was_fallback
+        and s.inline_p_bluff is not None
+        and isinstance(s.pending_claim_was_bluff, bool)
+        and math.isfinite(s.inline_p_bluff)
+    ]
+    inline_brier = (
+        round(sum((p - y) ** 2 for p, y in inline_pairs) / len(inline_pairs), 4)
+        if inline_pairs
+        else None
+    )
+    inline_auc_raw = _binary_roc_auc(inline_pairs)
+    inline_auc = round(inline_auc_raw, 4) if inline_auc_raw is not None else None
     return {
         "num_blocks": num_blocks,
         "num_games": total,
@@ -623,6 +829,9 @@ def evaluate_rl_policy_on_validation(
         "bluff_rate": round(bluffs / len(plays), 4) if plays else None,
         "multi_bluff_rate": round(multi_bluffs / len(multi_plays), 4) if multi_plays else None,
         "hand_clears": hand_clears,
+        "inline_belief_count": len(inline_pairs),
+        "inline_brier": inline_brier,
+        "inline_auc": inline_auc,
     }
 
 
@@ -675,6 +884,7 @@ def run_tinker_lora_rl(
     belief_aux_batch_size: int = 8,
     belief_aux_weight: float = 0.25,
     on_policy_belief_ratio: float = 0.50,
+    belief_reward_scale: float = 0.0,
     rollout_workers: int = 4,
     eval_every_steps: int = 0,
     eval_blocks: int = 6,
@@ -697,6 +907,8 @@ def run_tinker_lora_rl(
         raise ValueError("RL requires num_steps>=1, groups_per_step>=1, group_size>=2, and learning_rate>0.")
     if checkpoint_every_steps < 1:
         raise ValueError("checkpoint_every_steps must be >= 1.")
+    if not math.isfinite(belief_reward_scale) or belief_reward_scale < 0.0:
+        raise ValueError("belief_reward_scale must be a finite non-negative float.")
 
     lora_config = {
         "r": lora_rank,
@@ -762,13 +974,18 @@ def run_tinker_lora_rl(
     latest_state_path = resume_state
     latest_sampler_path: str | None = source_metadata.get("sampler_path")
     val_sampler_fn = eval_opponent_sampler or opponent_pool_sampler
-    on_policy_belief_buffer: list[OnPolicyBeliefSample] = []
+    on_policy_belief_early: list[OnPolicyBeliefSample] = []
+    on_policy_belief_late: list[OnPolicyBeliefSample] = []
 
     for step in range(start_step + 1, num_steps + 1):
         step_t0 = time.perf_counter()
         rl_datums: list[Any] = []
         step_episodes: list[RLEpisodeResult] = []
+        step_pairs: list[tuple[RLStepRecord, float]] = []
         skipped_groups = 0
+
+        # Pass 1: collect all paired rollout groups, update dual early/late belief buffers,
+        # and filter kept (step, adv_action) pairs by max_seq_length before computing step-batch GDPO.
         for g_idx in range(groups_per_step):
             group_seed = _derive_seed(seed, "rl_group", step, g_idx)
             env_seed = _derive_seed(group_seed, "env")
@@ -792,11 +1009,15 @@ def run_tinker_lora_rl(
             )
             step_episodes.extend(episodes)
             for ep in episodes:
-                # Prefer mid/late-round real engine-truth observations where cross-round reveals exist
-                late = [b for b in ep.on_policy_beliefs if b.round_id >= 3]
-                on_policy_belief_buffer.extend(late or list(ep.on_policy_beliefs))
-            if len(on_policy_belief_buffer) > 2048:
-                on_policy_belief_buffer = on_policy_belief_buffer[-2048:]
+                for b in ep.on_policy_beliefs:
+                    if b.round_id < 3:
+                        on_policy_belief_early.append(b)
+                    else:
+                        on_policy_belief_late.append(b)
+            if len(on_policy_belief_early) > 1024:
+                on_policy_belief_early = on_policy_belief_early[-1024:]
+            if len(on_policy_belief_late) > 2048:
+                on_policy_belief_late = on_policy_belief_late[-2048:]
 
             pairs, _ = compute_group_relative_advantages(
                 episodes,
@@ -817,16 +1038,51 @@ def run_tinker_lora_rl(
             for rec, adv in pairs:
                 if len(rec.prompt_token_ids) + len(rec.completion_token_ids) > max_seq_length:
                     continue
-                rl_datums.append(
-                    build_rl_datum(
-                        rec.prompt_token_ids,
-                        rec.completion_token_ids,
-                        rec.completion_logprobs,
-                        adv,
-                        backend,
-                        max_seq_length,
-                    )
+                step_pairs.append((rec, adv))
+
+        # Pass 2: compute step-batch LOO GDPO Brier advantages once, then build MRTPO-routed rl_datums
+        belief_advs = (
+            compute_belief_brier_advantages(
+                [rec for rec, _ in step_pairs],
+                clip_advantage=clip_advantage,
+            )
+            if (method_version == "adaptive_v5" and belief_reward_scale > 0.0)
+            else [0.0] * len(step_pairs)
+        )
+        tok = getattr(backend, "tokenizer", None)
+        mrtpo_masked_steps = 0
+        brier_routed_steps = 0
+        for (rec, adv_action), adv_belief in zip(step_pairs, belief_advs):
+            token_advs: list[float] | None = None
+            if method_version == "adaptive_v5" and not rec.was_fallback:
+                m_len = len(rec.completion_token_ids)
+                action_start = find_action_token_start(rec.completion_token_ids, tok)
+                if 0 < action_start < m_len:
+                    comp_advs = [0.0] * m_len
+                    for idx_t in range(action_start, m_len):
+                        comp_advs[idx_t] = float(adv_action)
+                    mrtpo_masked_steps += 1
+                    if belief_reward_scale > 0.0 and adv_belief != 0.0:
+                        val_span = find_p_bluff_value_span(rec.completion_token_ids, tok)
+                        if val_span is not None:
+                            val_start, val_end = val_span
+                            if 0 <= val_start < val_end <= action_start:
+                                b_adv = float(belief_reward_scale * adv_belief)
+                                for idx_t in range(val_start, val_end):
+                                    comp_advs[idx_t] = b_adv
+                                brier_routed_steps += 1
+                    token_advs = comp_advs
+            rl_datums.append(
+                build_rl_datum(
+                    rec.prompt_token_ids,
+                    rec.completion_token_ids,
+                    rec.completion_logprobs,
+                    adv_action,
+                    backend,
+                    max_seq_length,
+                    token_advantages=token_advs,
                 )
+            )
 
         # Warmup (first 10% steps) + cosine LR decay to 10% floor
         warmup_steps = max(1, int(round(num_steps * 0.10))) if num_steps >= 10 else 0
@@ -839,12 +1095,70 @@ def run_tinker_lora_rl(
 
         updated = False
         on_policy_beliefs_used = 0
-        if rl_datums:
-            use_belief_aux = (
-                belief_aux_batch_size > 0
-                and belief_aux_weight > 0
-                and (bool(belief_rows) or bool(on_policy_belief_buffer))
+        on_policy_early_used = 0
+        on_policy_late_used = 0
+        belief_datums: list[Any] = []
+        total_on_policy_avail = len(on_policy_belief_early) + len(on_policy_belief_late)
+        if (
+            rl_datums
+            and belief_aux_batch_size > 0
+            and belief_aux_weight > 0
+            and (bool(belief_rows) or total_on_policy_avail > 0)
+        ):
+            b_rng = random.Random(_derive_seed(seed, "rl_belief_aux", step))
+            n_on_policy = (
+                min(
+                    total_on_policy_avail,
+                    int(round(belief_aux_batch_size * max(0.0, min(1.0, on_policy_belief_ratio)))),
+                )
+                if total_on_policy_avail > 0
+                else 0
             )
+            n_offline = belief_aux_batch_size - n_on_policy
+            for _ in range(n_on_policy):
+                if on_policy_belief_early and on_policy_belief_late:
+                    if b_rng.random() < 0.30:
+                        b = b_rng.choice(on_policy_belief_early)
+                        on_policy_early_used += 1
+                    else:
+                        b = b_rng.choice(on_policy_belief_late)
+                        on_policy_late_used += 1
+                elif on_policy_belief_early:
+                    b = b_rng.choice(on_policy_belief_early)
+                    on_policy_early_used += 1
+                else:
+                    b = b_rng.choice(on_policy_belief_late)
+                    on_policy_late_used += 1
+                belief_datums.append(
+                    _tokenize_sft_datum(
+                        b.system,
+                        b.prompt,
+                        "belief",
+                        b.completion,
+                        b.sample_id,
+                        backend,
+                        max_seq_length,
+                        sample_weight=belief_aux_weight,
+                    )
+                )
+            on_policy_beliefs_used = on_policy_early_used + on_policy_late_used
+            if n_offline > 0 and belief_rows:
+                for r in (b_rng.choice(belief_rows) for _ in range(n_offline)):
+                    belief_datums.append(
+                        _tokenize_sft_datum(
+                            r["system"],
+                            r["prompt"],
+                            "belief",
+                            r["completion"],
+                            r.get("sample_id", "?"),
+                            backend,
+                            max_seq_length,
+                            sample_weight=belief_aux_weight,
+                        )
+                    )
+
+        use_belief_aux = bool(belief_datums)
+        if rl_datums:
             backend.run_training_batch(
                 client,
                 rl_datums,
@@ -854,44 +1168,6 @@ def run_tinker_lora_rl(
                 step_optimizer=(not use_belief_aux),
             )
             if use_belief_aux:
-                b_rng = random.Random(_derive_seed(seed, "rl_belief_aux", step))
-                n_on_policy = (
-                    min(len(on_policy_belief_buffer), int(round(belief_aux_batch_size * max(0.0, min(1.0, on_policy_belief_ratio)))))
-                    if on_policy_belief_buffer
-                    else 0
-                )
-                n_offline = belief_aux_batch_size - n_on_policy
-                belief_datums: list[Any] = []
-                if n_on_policy > 0:
-                    chosen_op = [b_rng.choice(on_policy_belief_buffer) for _ in range(n_on_policy)]
-                    on_policy_beliefs_used = len(chosen_op)
-                    for b in chosen_op:
-                        belief_datums.append(
-                            _tokenize_sft_datum(
-                                b.system,
-                                b.prompt,
-                                "belief",
-                                b.completion,
-                                b.sample_id,
-                                backend,
-                                max_seq_length,
-                                sample_weight=belief_aux_weight,
-                            )
-                        )
-                if n_offline > 0 and belief_rows:
-                    for r in (b_rng.choice(belief_rows) for _ in range(n_offline)):
-                        belief_datums.append(
-                            _tokenize_sft_datum(
-                                r["system"],
-                                r["prompt"],
-                                "belief",
-                                r["completion"],
-                                r.get("sample_id", "?"),
-                                backend,
-                                max_seq_length,
-                                sample_weight=belief_aux_weight,
-                            )
-                        )
                 backend.run_training_batch(
                     client,
                     belief_datums,
@@ -916,6 +1192,21 @@ def run_tinker_lora_rl(
         multi_plays = [s for s in plays if s.claim_count >= 2]
         multi_bluffs = sum(1 for s in multi_plays if s.was_bluff_play)
         hand_clears = sum(1 for s in plays if s.cleared_hand)
+        step_inline_pairs = [
+            (min(1.0, max(0.0, float(s.inline_p_bluff))), int(s.pending_claim_was_bluff))
+            for s in all_steps
+            if not s.was_fallback
+            and s.inline_p_bluff is not None
+            and isinstance(s.pending_claim_was_bluff, bool)
+            and math.isfinite(s.inline_p_bluff)
+        ]
+        step_inline_brier = (
+            round(sum((p - y) ** 2 for p, y in step_inline_pairs) / len(step_inline_pairs), 4)
+            if step_inline_pairs
+            else None
+        )
+        step_inline_auc_raw = _binary_roc_auc(step_inline_pairs)
+        step_inline_auc = round(step_inline_auc_raw, 4) if step_inline_auc_raw is not None else None
 
         val_metrics: dict[str, Any] | None = None
         if eval_every_steps > 0 and (step % eval_every_steps == 0 or step == num_steps):
@@ -939,6 +1230,8 @@ def run_tinker_lora_rl(
             "win_rate": round(wins / max(1, total_eps), 4),
             "num_decisions": len(all_steps),
             "rl_datums": len(rl_datums),
+            "mrtpo_masked_steps": mrtpo_masked_steps,
+            "brier_routed_steps": brier_routed_steps,
             "skipped_groups": skipped_groups,
             "updated": updated,
             "fallback_rate": round(fallbacks / max(1, len(all_steps)), 4),
@@ -948,18 +1241,28 @@ def run_tinker_lora_rl(
             "bluff_rate": round(bluffs / len(plays), 4) if plays else None,
             "multi_bluff_rate": round(multi_bluffs / len(multi_plays), 4) if multi_plays else None,
             "hand_clears": hand_clears,
+            "inline_belief_count": len(step_inline_pairs),
+            "inline_brier": step_inline_brier,
+            "inline_auc": step_inline_auc,
             "on_policy_beliefs_used": on_policy_beliefs_used,
+            "on_policy_early_used": on_policy_early_used,
+            "on_policy_late_used": on_policy_late_used,
             "validation": val_metrics,
             "wall_time_sec": round(time.perf_counter() - step_t0, 2),
             "budget_spent_usd": round(backend.ledger.snapshot()["estimated_cost_usd"], 4),
         }
         history.append(step_record)
         _append_jsonl(metrics_path, step_record)
-        val_txt = (
-            f" val_win={val_metrics['win_rate']*100:5.1f}% val_tr_ch={val_metrics.get('truth_card_challenges', 0)}"
-            if val_metrics
-            else ""
-        )
+        val_txt = ""
+        if val_metrics:
+            val_txt = (
+                f" val_win={val_metrics['win_rate']*100:5.1f}%"
+                f" val_tr_ch={val_metrics.get('truth_card_challenges', 0)}"
+            )
+            if val_metrics.get("inline_brier") is not None:
+                val_txt += f" val_brier={val_metrics['inline_brier']:.4f}"
+            if val_metrics.get("inline_auc") is not None:
+                val_txt += f" val_auc={val_metrics['inline_auc']:.3f}"
         print(
             f"[RL step {step:03d}/{num_steps}] win={step_record['win_rate']*100:5.1f}%{val_txt} "
             f"datums={len(rl_datums)} fb={step_record['fallback_rate']*100:4.1f}% "
@@ -1008,6 +1311,9 @@ def run_tinker_lora_rl(
                         "truth_card_challenge_hit_rate": val_metrics.get("truth_card_challenge_hit_rate"),
                         "multi_bluff_rate": val_metrics.get("multi_bluff_rate"),
                         "hand_clears": val_metrics.get("hand_clears", 0),
+                        "inline_belief_count": val_metrics.get("inline_belief_count", 0),
+                        "inline_brier": val_metrics.get("inline_brier"),
+                        "inline_auc": val_metrics.get("inline_auc"),
                         "fallback_rate": val_metrics["fallback_rate"],
                         "state_path": latest_state_path,
                         "sampler_path": latest_sampler_path,
@@ -1073,6 +1379,7 @@ def run_tinker_lora_rl(
             "belief_aux_batch_size": belief_aux_batch_size,
             "belief_aux_weight": belief_aux_weight,
             "on_policy_belief_ratio": on_policy_belief_ratio,
+            "belief_reward_scale": belief_reward_scale,
             "rollout_workers": rollout_workers,
             "eval_every_steps": eval_every_steps,
             "eval_blocks": eval_blocks,
