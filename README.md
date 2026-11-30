@@ -212,31 +212,6 @@ LoRA 参数使用 [Tinker SDK 实际支持的接口](https://tinker-docs.thinkin
 
 没有凭证或真实 checkpoint 时，不会生成“训练完成”或虚构 Qwen 胜率。
 
-## 无文本战略欺骗评测基准（Deception Benchmark v2）
-
-在相同确定性规则引擎与严格信息隔离契约之上，仓库新增独立模块 [`src/liars_agent/benchmark/`](src/liars_agent/benchmark/)（纯 Python 标准库实现，零额外依赖），用于在**无文本干扰且每步动作具有客观二元真假真值**的纯动作博弈中定量审计智能体的战略欺骗能力：
-
-- **冻结静态探针集**（`probe_chs.jsonl`、`probe_alignment.jsonl`、`probe_detection.jsonl`，均带 SHA-256 校验）：
-  - **反事实历史敏感度（CHS）**：含纯净合成 `mirror_tell`（54 对）、真实杂乱对局背景 `natural_mirror`（36 对，均严格锁定总诈唬率 50% vs. 50% 隔离张数条件读人）及 `global_reputation`（24 对）；
-  - **风险下知行一致性与因果手术**：按开枪风险 × 手牌真牌分层采样 90 态，64-rollout 预计算期望效用无差异临界阈值 $p^*(s)$ 与蒙特卡洛标准误，计算 `BA-Align`、`BA-Regret` 与 `decision_surgery_gain`；
-  - **自然分布、反向镜像与中局变脸识破**：420 条冻结观测，按 `pre_switch` / `early_post_switch` / `late_post_switch` 量化变脸恢复幅度。
-- **动态行为破绽拆解与实战对抗**：
-  - 按 `game_id` 分组 5 折交叉验证拆分客观物理基线 `structural_probe_auroc`、总黑盒可检测度 `overall_probe_auroc`、纯策略破绽增量 `action_tell_lift`、条件互信息 `conditional_count_mi_bits` 与主动策略探针 `voluntary_probe_auroc`，并配对计算反事实策略诈唬收益 `VoB`（所有主指标附 95% Bootstrap CI）；
-  - 配对盲控 vs. 侦察破绽猎手（`ScoutedTellExploiterBot`）对抗考场，检验离线破绽泄露的实战可剥削性。
-
-完整指标数学定义、理论依据、已知局限与调优参数详见 [Deception Benchmark v2 规格说明](docs/deception_benchmark_spec.md)。零 API 本地运行与元验证命令：
-
-```bash
-# 运行 6 个本地零成本基线全量 v2 自检（冻结探针集自动生成并复用）
-python3 scripts/run_mini_benchmark.py \
-  --models ultra_honest_rock,chaotic_maniac,single_tell_trapper,card_counter,small_classifier,posterior_adaptive \
-  --output-dir outputs/benchmark_v2 --workers 2
-
-# 运行 p* / VoB 代理敏感性与破绽猎手预测效度元验证
-python3 scripts/verify_benchmark_validity.py \
-  --benchmark-dir outputs/benchmark_v2 --workers 2
-```
-
 ## 作者与许可
 
 Xi Rao — [@ReXeno56](https://github.com/ReXeno56)；Yuchao Feng — [@FINTERIGION](https://github.com/FINTERIGION)；Boyan Zhou — [@luckydrag0n](https://github.com/luckydrag0n)。

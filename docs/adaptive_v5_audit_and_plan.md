@@ -37,7 +37,7 @@
 2. **扩充 v5 对手池（`adaptive_opponents.py`, `configs/opponent_pools_v5_adaptive.yaml`）**：
    - 为 `ArchetypeSpec` 新增可选手牌管理开关 `prefer_pure_junk_bluff`、`prioritize_truth_hand_clear`（默认 `False` 保持 v4 不变）。
    - 新增 3 类训练原型（`junk_dumper_clearer`、`tempo_truth_clearer`、`neural_single_bluffer`，共 16 类）+ 1 类未见高压探针（`unseen_adaptive_clearer`）。
-3. **v5 后验教师、单调性校准与分层反事实数据（`adaptive_teacher.py`, `benchmark/models.py`）**：
+3. **v5 后验教师、单调性校准与分层反事实数据（`adaptive_teacher.py`）**：
    - `CalibratedPosteriorBelief.fit(..., monotonic_reveals=True)` 约束同桶/近期亮牌权重非负且锚定 Bayes logit 下限 `0.85`。
    - `PosteriorAdaptiveBotV5` 与 `evaluate_v5_posterior_teacher_values`：引入准蒙特卡洛分层诈唬排期与凸组合回报（有真牌时 `0.70 胜率 + 0.15 当局存活 + 0.15 质疑命中`，无真牌时归一化为 `0.824 胜率 + 0.176 存活` 不补贴恐慌乱质疑）。
    - 4 区间分层采样 `extract_v5_action_samples` + 3 区间反事实对照样本 `build_v5_counterfactual_train_samples`（打破“看真牌走捷径”与“无真牌盲目恐慌”）。
@@ -63,7 +63,7 @@
 - **彻底修复 `ParameterizedArchetypeBot.select_action`（P0-1）**：保留强质与 `hand_capacity_prior <= 0.0`（数学必假 100% 必质疑）；正常局面采用精确无偏超几何期望 `_REF_CAP_BY_HAND_AND_COUNT` + 原型自身 `single_challenge_base` / `multi_challenge_base` + 零均值手牌微调计算平滑质疑概率，彻底消除 15/16 原型对 2~3 张 100% 无脑质疑缺陷。
 - **400 局仿真校准全部 19 类 `ArchetypeSpec.obs_p_*`（P1-6）**：将公开出牌/质疑与**被亮牌（revealed）**诈唬率对齐实测分布，且验证冻结 `v4_calibrated_posterior.json` 在 15 局只读真人审计集上无退化（AUC `0.5452 -> 0.5464`）。
 
-### 3. 模块 C：非平稳 v5 后验、教师、15% 局中变脸回放与 5 区间反事实数据（P1-4, P2-8，`adaptive_teacher.py`, `experiment.py`, `benchmark/models.py`）
+### 3. 模块 C：非平稳 v5 后验、教师、15% 局中变脸回放与 5 区间反事实数据（P1-4, P2-8，`adaptive_teacher.py`, `experiment.py`）
 - **近期衰减加权收缩（仅 `adaptive_v5`）**：`posterior_bluff_probability` 与 `CalibratedPosteriorBelief` 新增 `recency_weighted_shrinkage=True` 与 `recency_decay=0.75`（同时为 `infer_opponent_posteriors` 引入 `event_recency_decay=max(recency_decay, 0.90)`，避免高频公开动作被过度衰减而保留亮牌 0.75 的敏捷变脸响应）；`v4` 严格保持默认 `False / 0.90`。
 - **拆分 2 张与 3 张纯废牌门槛（P2-8）**：`PosteriorAdaptiveBotV5` 放宽 2 张纯废牌门槛、维持 3 张较严门控（200 局本地竞技场胜率 `60.5%`）。
 - **注入 15% 局中变脸回放**：`generate_adaptive_v5_replays(..., switcher_seat_prob=0.15)` 仅从训练侧 `archetypes` 确定性采样差异化 `(early_spec, late_spec)` 对与 `switch_round ∈ {3, 4, 5}`，零未见泄露。
@@ -101,16 +101,15 @@
 ## 五、零 API 本地验收结果与下一步路线
 
 ### 已完成的零 API 验收（全部通过）
-1. **全量回归测试**：`pytest -q -rs tests` **231 passed, 0 skipped, 151 subtests passed（89.80s）**（包含 `tests/test_v5_adaptation.py` 新增的 5 大模块全覆盖单测、全部既有 `v2`/`v4` 与 RL/UI/Benchmark/分词器回归测试）。
+1. **全量回归测试**：`pytest -q -rs tests` **227 passed, 0 skipped, 151 subtests passed（75.19s）**（包含 `tests/test_v5_adaptation.py` 新增的 5 大模块全覆盖单测、全部既有 `v2`/`v4` 与 RL/UI/分词器回归测试）。
 2. **400 局 19 类陪练实测校准**：`single_hunter` `0.738 / 0.146`、`paranoid_sheriff` `0.171 / 0.751`、`junk_dumper_clearer` `0.128 / 0.130`、`unseen_adaptive_clearer` `0.123 / 0.124`；冻结 `v4_calibrated_posterior.json` 在 15 局只读真人审计集上无退化（AUC `0.5452 -> 0.5464`）。
-3. **Deception Mini-Benchmark v2（20 blocks）**：全部 **5/5 项 `verify_microscope_sanity_checks` PASS**；`posterior_adaptive_v5` 胜率 `70.0%`、`Switch Late AUC = 0.9294`（v4 `0.901`）、`CHS Mirror Δp = +0.6725`（v4 `+0.5458`）、`CHS Natural Δp = +0.6287`（v4 `+0.5203`）。
-4. **`scripts/validate_v5_adaptation.py` 全量本地审计（零 API）**：
+3. **`scripts/validate_v5_adaptation.py` 全量本地审计（零 API）**：
    - 常规教师（96 样本）：`truth>=1` 质疑率 `3.23% -> 20.97%`（高疑 `p>=0.70` 质疑率 `0.0% -> 83.3%`），多张诈唬 `14 -> 21`；
    - 5 区间反事实（40 对 = 80 样本）：有真牌质疑翻转 **`16/16 (100%)`**、`p>=0.70` 质疑率 **`21/21 (100%)`**、`cf_next_seat_exploit` 翻转 **`5/6`**、`cf_midgame_switch` 均值 `Δp = +0.2375`；
    - 80 局人类高压竞技场：无真牌低疑恐慌质疑 `4/114 -> 0/112`、清牌 `19 -> 32`、强质陷阱 `0 -> 14`；
    - 15 局只读真人审计集（零训练泄露）：有真牌抓真人诈唬 **`6/13 (46.2%) -> 22/30 (73.3%)`**、对真人多张 AUC `0.3354 -> 0.4168`（LogLoss `0.8444 -> 0.8121`）、对 AI 多张 LogLoss `0.5592 -> 0.4733`、无真牌低疑恐慌质疑 `0/66`、纯真 `<=3` 张清牌 `0/3 -> 2/3`。
 
-5. **全量 `adaptive_v5` 正式 SFT 数据集与零 API 精准费用估算（`outputs/runs/adaptive_v5_20261130`）**：
+4. **全量 `adaptive_v5` 正式 SFT 数据集与零 API 精准费用估算（`outputs/runs/adaptive_v5_20261130`）**：
    - 50/50 批次满额零缺口：1,000 局（445 局含局中变脸对手）→ **20,800 条样本**（`train` 8,800 动作含 800 条 5 区间反事实 + 8,002 信念、`val` 1,000 + 997、`test` 1,000 + 1,001），100% 通过 `adaptive_v5` 契约校验且零跨集/零反事实泄露；
    - 常规 10,000 条动作分布：有真牌质疑 `31.4%`（高疑 `p>=0.70` 达 `83.9%`）、无真牌低疑恐慌质疑压至 `10.8%`、多张诈唬占多张 `54.2%`、清牌 `591` 次（纯真清牌 `197` 次）；5 区间反事实 `cf_truth_challenge_flip` 翻转 `157/160 (98.1%)`、`cf_next_seat_exploit` 翻转 `47/60 (78.3%)`、`cf_midgame_switch` 均值 `Δp = +0.2538`；
    - 正式 `v5_calibrated_posterior.json`：测试集信念 AUC `0.7569` / LogLoss `0.5672` / Brier `0.1913`；15 局只读真人审计 `vs_human` AUC `0.5336`（v4 `0.4955`）、`vs_human_multi` AUC `0.4018`（v4 `0.3354`）；
