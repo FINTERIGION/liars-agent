@@ -1,0 +1,10 @@
+{
+  "tag": "adaptive-v5-20261130",
+  "url": "https://github.com/FINTERIGION/liars-agent/releases/tag/adaptive-v5-20261130",
+  "archive": "liars-agent-adaptive-v5-20261130.tar.gz",
+  "archive_bytes": 89706718,
+  "archive_sha256": "8b1f9957612c3b9fe47145e85c1cc07cc3198c56ca27dc00e846cbb874c22e5d",
+  "raw_files": 319,
+  "raw_bytes": 2170613042,
+  "checksums": "datasets/adaptive-v5-20261130/FILES.sha256"
+}

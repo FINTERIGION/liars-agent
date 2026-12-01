@@ -1,0 +1,714 @@
+{
+  "contract": {
+    "rules_version": "liars_bar_research_v2",
+    "observation_version": "public_history_count_profile_v5",
+    "teacher_version": "calibrated_posterior_continuation_v5",
+    "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+    "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+  },
+  "dataset_sha256": "52c21a6e92a20072561d6f857bf8990a688561798d28aa1a06c8ca6dd961ba93",
+  "action_supervision_policy": {
+    "version": "empirical_all_answers_weighted_actions_v3",
+    "positive_gap_weight": 0.5,
+    "tie_tolerance": 1e-12,
+    "gap_threshold": 0.05,
+    "target_selection": "all_acceptable_answers_per_state",
+    "answer_weighting": "equal_share_of_state_weight",
+    "action_ending": "first_assistant_eos_inclusive",
+    "action_weight_normalization": "train_mean",
+    "checkpoint_selection": "val_action_set_nll"
+  },
+  "config": {
+    "base_model": "Qwen/Qwen3.5-9B",
+    "lora_rank": 16,
+    "learning_rate": 0.0002,
+    "batch_size": 32,
+    "seed": 42,
+    "max_seq_length": 16384,
+    "num_epochs": 3,
+    "warmup_ratio": 0.05,
+    "stage": "sft",
+    "train_attn": true,
+    "train_mlp": true,
+    "train_unembed": false,
+    "checkpoint_ttl_seconds": null,
+    "diagnostic_steps": [
+      50,
+      100
+    ],
+    "diagnostic_samples_per_task": 64,
+    "max_train_steps": null,
+    "diagnostic_plan": {
+      "total_steps": 1650,
+      "steps_per_epoch": 550,
+      "planned_steps": 1650,
+      "full_validation_epochs": 3,
+      "diagnostic_steps": [
+        0,
+        50,
+        100
+      ],
+      "is_trial": false
+    },
+    "trial_verification_config": null,
+    "trial_sampling_config": null,
+    "task_balance": "equal_states_per_batch_cycle_shorter",
+    "logical_batch_task_counts": {
+      "action": 16,
+      "belief": 16
+    },
+    "action_supervision_policy": {
+      "version": "empirical_all_answers_weighted_actions_v3",
+      "positive_gap_weight": 0.5,
+      "tie_tolerance": 1e-12,
+      "gap_threshold": 0.05,
+      "target_selection": "all_acceptable_answers_per_state",
+      "answer_weighting": "equal_share_of_state_weight",
+      "action_ending": "first_assistant_eos_inclusive",
+      "action_weight_normalization": "train_mean",
+      "checkpoint_selection": "val_action_set_nll"
+    },
+    "train_action_weight_mean": 0.8194318181818182,
+    "checkpoint_selection": "val_action_set_nll",
+    "loss_metric_aliases": {
+      "val_action_loss": "val_action_set_nll",
+      "val_loss": "val_action_set_nll"
+    }
+  },
+  "next_epoch": 3,
+  "resume_state_path": "tinker://e9c91043-bbf2-5d50-ab19-134aaa605ee3:train:0/weights/sft-epoch-3",
+  "best": {
+    "epoch": 3,
+    "val_loss": 2.1768822505314147,
+    "metric": "val_action_set_nll",
+    "sampler_path": "tinker://e9c91043-bbf2-5d50-ab19-134aaa605ee3:train:0/sampler_weights/sft-best-epoch-3",
+    "state_path": "tinker://e9c91043-bbf2-5d50-ab19-134aaa605ee3:train:0/weights/sft-epoch-3"
+  },
+  "loss_curve": [
+    {
+      "epoch": 1,
+      "step": 550,
+      "training_logical_state_visits": {
+        "action": 8800,
+        "belief": 8800
+      },
+      "training_expanded_sequences": {
+        "action": 12243,
+        "belief": 8800
+      },
+      "training_optimizer_steps": 550,
+      "train_action_loss": 0.1621385242176858,
+      "train_belief_loss": 0.611026541581298,
+      "action_validation": {
+        "num_samples": 1000,
+        "num_candidate_sequences": 10183,
+        "estimated_regret_num_samples": 1000,
+        "mean_candidate_count": 10.183,
+        "action_set_nll": 2.7508166925820943,
+        "candidate_normalized_set_probability": 0.42144536846957015,
+        "action_set_accuracy": 0.546,
+        "estimated_regret": 0.029532598039215662,
+        "canonical_mean_token_nll": 0.14903441238774512,
+        "policy": {
+          "version": "empirical_all_answers_weighted_actions_v3",
+          "positive_gap_weight": 0.5,
+          "tie_tolerance": 1e-12,
+          "gap_threshold": 0.05,
+          "target_selection": "all_acceptable_answers_per_state",
+          "answer_weighting": "equal_share_of_state_weight",
+          "action_ending": "first_assistant_eos_inclusive",
+          "action_weight_normalization": "train_mean",
+          "checkpoint_selection": "val_action_set_nll"
+        },
+        "weighting": "equal_per_state_without_ambiguity_weights",
+        "checkpoint_metric": "action_set_nll",
+        "sequence_probability": "exp(sum of answer token logprobs through first assistant EOS, excluding later template separators)",
+        "candidate_probability": "renormalized over the enumerated legal JSON answers only",
+        "action_set_accuracy_prediction": "legal_candidate_argmax; not unconstrained generated actions",
+        "regret_definition": "max stored teacher candidate value minus chosen candidate value; undefined if unavailable",
+        "argmax_tie_break": "first candidate in the legal-action order",
+        "subgroups": {
+          "clear": {
+            "num_samples": 324,
+            "num_candidate_sequences": 2701,
+            "estimated_regret_num_samples": 324,
+            "mean_candidate_count": 8.33641975308642,
+            "action_set_nll": 2.5174023334324196,
+            "candidate_normalized_set_probability": 0.6060079253147385,
+            "action_set_accuracy": 0.7839506172839507,
+            "estimated_regret": 0.025070730452674876,
+            "canonical_mean_token_nll": 0.1233558072155345
+          },
+          "tied": {
+            "num_samples": 316,
+            "num_candidate_sequences": 3880,
+            "estimated_regret_num_samples": 316,
+            "mean_candidate_count": 12.278481012658228,
+            "action_set_nll": 2.6492221924043493,
+            "candidate_normalized_set_probability": 0.32536238683369195,
+            "action_set_accuracy": 0.36075949367088606,
+            "estimated_regret": 0.03975358339538344,
+            "canonical_mean_token_nll": 0.17365286537878097
+          },
+          "small_gap": {
+            "num_samples": 360,
+            "num_candidate_sequences": 3602,
+            "estimated_regret_num_samples": 360,
+            "mean_candidate_count": 10.005555555555556,
+            "action_set_nll": 3.0500670104172665,
+            "candidate_normalized_set_probability": 0.3396785734115229,
+            "action_set_accuracy": 0.49444444444444446,
+            "estimated_regret": 0.024576525054466208,
+            "canonical_mean_token_nll": 0.1505356260839365
+          },
+          "unscored": {
+            "num_samples": 0,
+            "num_candidate_sequences": 0,
+            "estimated_regret_num_samples": 0,
+            "mean_candidate_count": null,
+            "action_set_nll": null,
+            "candidate_normalized_set_probability": null,
+            "action_set_accuracy": null,
+            "estimated_regret": null,
+            "canonical_mean_token_nll": null
+          }
+        }
+      },
+      "val_action_set_nll": 2.7508166925820943,
+      "val_action_canonical_token_nll": 0.14903441238774512,
+      "val_action_loss": 2.7508166925820943,
+      "val_belief_loss": 0.6343058800565802,
+      "train_loss": 0.3865825328994919,
+      "val_loss": 2.7508166925820943
+    },
+    {
+      "epoch": 2,
+      "step": 1100,
+      "training_logical_state_visits": {
+        "action": 8800,
+        "belief": 8800
+      },
+      "training_expanded_sequences": {
+        "action": 12243,
+        "belief": 8800
+      },
+      "training_optimizer_steps": 550,
+      "train_action_loss": 0.13034197739392658,
+      "train_belief_loss": 0.5751750554865596,
+      "action_validation": {
+        "num_samples": 1000,
+        "num_candidate_sequences": 10183,
+        "estimated_regret_num_samples": 1000,
+        "mean_candidate_count": 10.183,
+        "action_set_nll": 2.312891227167384,
+        "candidate_normalized_set_probability": 0.4077084726479802,
+        "action_set_accuracy": 0.531,
+        "estimated_regret": 0.030069362745098017,
+        "canonical_mean_token_nll": 0.12796640377406585,
+        "policy": {
+          "version": "empirical_all_answers_weighted_actions_v3",
+          "positive_gap_weight": 0.5,
+          "tie_tolerance": 1e-12,
+          "gap_threshold": 0.05,
+          "target_selection": "all_acceptable_answers_per_state",
+          "answer_weighting": "equal_share_of_state_weight",
+          "action_ending": "first_assistant_eos_inclusive",
+          "action_weight_normalization": "train_mean",
+          "checkpoint_selection": "val_action_set_nll"
+        },
+        "weighting": "equal_per_state_without_ambiguity_weights",
+        "checkpoint_metric": "action_set_nll",
+        "sequence_probability": "exp(sum of answer token logprobs through first assistant EOS, excluding later template separators)",
+        "candidate_probability": "renormalized over the enumerated legal JSON answers only",
+        "action_set_accuracy_prediction": "legal_candidate_argmax; not unconstrained generated actions",
+        "regret_definition": "max stored teacher candidate value minus chosen candidate value; undefined if unavailable",
+        "argmax_tie_break": "first candidate in the legal-action order",
+        "subgroups": {
+          "clear": {
+            "num_samples": 324,
+            "num_candidate_sequences": 2701,
+            "estimated_regret_num_samples": 324,
+            "mean_candidate_count": 8.33641975308642,
+            "action_set_nll": 1.9855670872577684,
+            "candidate_normalized_set_probability": 0.5680116756197657,
+            "action_set_accuracy": 0.808641975308642,
+            "estimated_regret": 0.021181312030985215,
+            "canonical_mean_token_nll": 0.09747497040507522
+          },
+          "tied": {
+            "num_samples": 316,
+            "num_candidate_sequences": 3880,
+            "estimated_regret_num_samples": 316,
+            "mean_candidate_count": 12.278481012658228,
+            "action_set_nll": 2.4122634461843453,
+            "candidate_normalized_set_probability": 0.3178523198956795,
+            "action_set_accuracy": 0.2721518987341772,
+            "estimated_regret": 0.04864653139736904,
+            "canonical_mean_token_nll": 0.16303708467030395
+          },
+          "small_gap": {
+            "num_samples": 360,
+            "num_candidate_sequences": 3602,
+            "estimated_regret_num_samples": 360,
+            "mean_candidate_count": 10.005555555555556,
+            "action_set_nll": 2.5202562275044826,
+            "candidate_normalized_set_probability": 0.3423093240559483,
+            "action_set_accuracy": 0.5083333333333333,
+            "estimated_regret": 0.02176198257080607,
+            "canonical_mean_token_nll": 0.12462442946390397
+          },
+          "unscored": {
+            "num_samples": 0,
+            "num_candidate_sequences": 0,
+            "estimated_regret_num_samples": 0,
+            "mean_candidate_count": null,
+            "action_set_nll": null,
+            "candidate_normalized_set_probability": null,
+            "action_set_accuracy": null,
+            "estimated_regret": null,
+            "canonical_mean_token_nll": null
+          }
+        }
+      },
+      "val_action_set_nll": 2.312891227167384,
+      "val_action_canonical_token_nll": 0.12796640377406585,
+      "val_action_loss": 2.312891227167384,
+      "val_belief_loss": 0.6046133679052892,
+      "train_loss": 0.3527585164402431,
+      "val_loss": 2.312891227167384
+    },
+    {
+      "epoch": 3,
+      "step": 1650,
+      "training_logical_state_visits": {
+        "action": 8800,
+        "belief": 8800
+      },
+      "training_expanded_sequences": {
+        "action": 12243,
+        "belief": 8800
+      },
+      "training_optimizer_steps": 550,
+      "train_action_loss": 0.12089762597434732,
+      "train_belief_loss": 0.5691984032426527,
+      "action_validation": {
+        "num_samples": 1000,
+        "num_candidate_sequences": 10183,
+        "estimated_regret_num_samples": 1000,
+        "mean_candidate_count": 10.183,
+        "action_set_nll": 2.1768822505314147,
+        "candidate_normalized_set_probability": 0.43943973746838283,
+        "action_set_accuracy": 0.561,
+        "estimated_regret": 0.02809473039215685,
+        "canonical_mean_token_nll": 0.12189494890802163,
+        "policy": {
+          "version": "empirical_all_answers_weighted_actions_v3",
+          "positive_gap_weight": 0.5,
+          "tie_tolerance": 1e-12,
+          "gap_threshold": 0.05,
+          "target_selection": "all_acceptable_answers_per_state",
+          "answer_weighting": "equal_share_of_state_weight",
+          "action_ending": "first_assistant_eos_inclusive",
+          "action_weight_normalization": "train_mean",
+          "checkpoint_selection": "val_action_set_nll"
+        },
+        "weighting": "equal_per_state_without_ambiguity_weights",
+        "checkpoint_metric": "action_set_nll",
+        "sequence_probability": "exp(sum of answer token logprobs through first assistant EOS, excluding later template separators)",
+        "candidate_probability": "renormalized over the enumerated legal JSON answers only",
+        "action_set_accuracy_prediction": "legal_candidate_argmax; not unconstrained generated actions",
+        "regret_definition": "max stored teacher candidate value minus chosen candidate value; undefined if unavailable",
+        "argmax_tie_break": "first candidate in the legal-action order",
+        "subgroups": {
+          "clear": {
+            "num_samples": 324,
+            "num_candidate_sequences": 2701,
+            "estimated_regret_num_samples": 324,
+            "mean_candidate_count": 8.33641975308642,
+            "action_set_nll": 1.8280333060031189,
+            "candidate_normalized_set_probability": 0.6123859184540899,
+            "action_set_accuracy": 0.808641975308642,
+            "estimated_regret": 0.0221503570564028,
+            "canonical_mean_token_nll": 0.0898391748257055
+          },
+          "tied": {
+            "num_samples": 316,
+            "num_candidate_sequences": 3880,
+            "estimated_regret_num_samples": 316,
+            "mean_candidate_count": 12.278481012658228,
+            "action_set_nll": 2.2261224215412416,
+            "candidate_normalized_set_probability": 0.3536099650441508,
+            "action_set_accuracy": 0.37658227848101267,
+            "estimated_regret": 0.041153589600397104,
+            "canonical_mean_token_nll": 0.15575209296674786
+          },
+          "small_gap": {
+            "num_samples": 360,
+            "num_candidate_sequences": 3602,
+            "estimated_regret_num_samples": 360,
+            "mean_candidate_count": 10.005555555555556,
+            "action_set_nll": 2.4476243727204774,
+            "candidate_normalized_set_probability": 0.3591276414869612,
+            "action_set_accuracy": 0.5,
+            "estimated_regret": 0.0219818899782135,
+            "canonical_mean_token_nll": 0.12102609690833534
+          },
+          "unscored": {
+            "num_samples": 0,
+            "num_candidate_sequences": 0,
+            "estimated_regret_num_samples": 0,
+            "mean_candidate_count": null,
+            "action_set_nll": null,
+            "candidate_normalized_set_probability": null,
+            "action_set_accuracy": null,
+            "estimated_regret": null,
+            "canonical_mean_token_nll": null
+          }
+        }
+      },
+      "val_action_set_nll": 2.1768822505314147,
+      "val_action_canonical_token_nll": 0.12189494890802163,
+      "val_action_loss": 2.1768822505314147,
+      "val_belief_loss": 0.5924940655407764,
+      "train_loss": 0.3450480146085,
+      "val_loss": 2.1768822505314147
+    }
+  ],
+  "diagnostics": [
+    {
+      "step": 0,
+      "action_validation": {
+        "num_samples": 64,
+        "num_candidate_sequences": 616,
+        "estimated_regret_num_samples": 64,
+        "mean_candidate_count": 9.625,
+        "action_set_nll": 4.894554998853182,
+        "candidate_normalized_set_probability": 0.4079909823245797,
+        "action_set_accuracy": 0.484375,
+        "estimated_regret": 0.05409964767156858,
+        "canonical_mean_token_nll": 0.25393529574747675,
+        "policy": {
+          "version": "empirical_all_answers_weighted_actions_v3",
+          "positive_gap_weight": 0.5,
+          "tie_tolerance": 1e-12,
+          "gap_threshold": 0.05,
+          "target_selection": "all_acceptable_answers_per_state",
+          "answer_weighting": "equal_share_of_state_weight",
+          "action_ending": "first_assistant_eos_inclusive",
+          "action_weight_normalization": "train_mean",
+          "checkpoint_selection": "val_action_set_nll"
+        },
+        "weighting": "equal_per_state_without_ambiguity_weights",
+        "checkpoint_metric": "action_set_nll",
+        "sequence_probability": "exp(sum of answer token logprobs through first assistant EOS, excluding later template separators)",
+        "candidate_probability": "renormalized over the enumerated legal JSON answers only",
+        "action_set_accuracy_prediction": "legal_candidate_argmax; not unconstrained generated actions",
+        "regret_definition": "max stored teacher candidate value minus chosen candidate value; undefined if unavailable",
+        "argmax_tie_break": "first candidate in the legal-action order",
+        "subgroups": {
+          "clear": {
+            "num_samples": 29,
+            "num_candidate_sequences": 239,
+            "estimated_regret_num_samples": 29,
+            "mean_candidate_count": 8.241379310344827,
+            "action_set_nll": 4.56614379879334,
+            "candidate_normalized_set_probability": 0.5643523622213115,
+            "action_set_accuracy": 0.6896551724137931,
+            "estimated_regret": 0.060518086544962775,
+            "canonical_mean_token_nll": 0.22635615367779058
+          },
+          "tied": {
+            "num_samples": 15,
+            "num_candidate_sequences": 194,
+            "estimated_regret_num_samples": 15,
+            "mean_candidate_count": 12.933333333333334,
+            "action_set_nll": 4.572865293900937,
+            "candidate_normalized_set_probability": 0.3017136425071761,
+            "action_set_accuracy": 0.3333333333333333,
+            "estimated_regret": 0.04531045751633982,
+            "canonical_mean_token_nll": 0.27588749694779635
+          },
+          "small_gap": {
+            "num_samples": 20,
+            "num_candidate_sequences": 183,
+            "estimated_regret_num_samples": 20,
+            "mean_candidate_count": 9.15,
+            "action_set_nll": 5.612018517654137,
+            "candidate_normalized_set_probability": 0.26097498633737126,
+            "action_set_accuracy": 0.3,
+            "estimated_regret": 0.051384803921568564,
+            "canonical_mean_token_nll": 0.27746090084828195
+          },
+          "unscored": {
+            "num_samples": 0,
+            "num_candidate_sequences": 0,
+            "estimated_regret_num_samples": 0,
+            "mean_candidate_count": null,
+            "action_set_nll": null,
+            "candidate_normalized_set_probability": null,
+            "action_set_accuracy": null,
+            "estimated_regret": null,
+            "canonical_mean_token_nll": null
+          }
+        }
+      },
+      "val_action_set_nll": 4.894554998853182,
+      "val_belief_loss": 0.8475628494052216,
+      "used_for_checkpoint_selection": false
+    },
+    {
+      "step": 50,
+      "action_validation": {
+        "num_samples": 64,
+        "num_candidate_sequences": 616,
+        "estimated_regret_num_samples": 64,
+        "mean_candidate_count": 9.625,
+        "action_set_nll": 3.5053470001683653,
+        "candidate_normalized_set_probability": 0.3760987665603232,
+        "action_set_accuracy": 0.515625,
+        "estimated_regret": 0.04190984987745096,
+        "canonical_mean_token_nll": 0.18605763504037273,
+        "policy": {
+          "version": "empirical_all_answers_weighted_actions_v3",
+          "positive_gap_weight": 0.5,
+          "tie_tolerance": 1e-12,
+          "gap_threshold": 0.05,
+          "target_selection": "all_acceptable_answers_per_state",
+          "answer_weighting": "equal_share_of_state_weight",
+          "action_ending": "first_assistant_eos_inclusive",
+          "action_weight_normalization": "train_mean",
+          "checkpoint_selection": "val_action_set_nll"
+        },
+        "weighting": "equal_per_state_without_ambiguity_weights",
+        "checkpoint_metric": "action_set_nll",
+        "sequence_probability": "exp(sum of answer token logprobs through first assistant EOS, excluding later template separators)",
+        "candidate_probability": "renormalized over the enumerated legal JSON answers only",
+        "action_set_accuracy_prediction": "legal_candidate_argmax; not unconstrained generated actions",
+        "regret_definition": "max stored teacher candidate value minus chosen candidate value; undefined if unavailable",
+        "argmax_tie_break": "first candidate in the legal-action order",
+        "subgroups": {
+          "clear": {
+            "num_samples": 29,
+            "num_candidate_sequences": 239,
+            "estimated_regret_num_samples": 29,
+            "mean_candidate_count": 8.241379310344827,
+            "action_set_nll": 3.075481015342339,
+            "candidate_normalized_set_probability": 0.52239091023485,
+            "action_set_accuracy": 0.7241379310344828,
+            "estimated_regret": 0.03354885057471263,
+            "canonical_mean_token_nll": 0.15203145286743483
+          },
+          "tied": {
+            "num_samples": 15,
+            "num_candidate_sequences": 194,
+            "estimated_regret_num_samples": 15,
+            "mean_candidate_count": 12.933333333333334,
+            "action_set_nll": 3.4703623521728484,
+            "candidate_normalized_set_probability": 0.3079929666176821,
+            "action_set_accuracy": 0.3333333333333333,
+            "estimated_regret": 0.057843137254901915,
+            "canonical_mean_token_nll": 0.22652505976355009
+          },
+          "small_gap": {
+            "num_samples": 20,
+            "num_candidate_sequences": 183,
+            "estimated_regret_num_samples": 20,
+            "mean_candidate_count": 9.15,
+            "action_set_nll": 4.154891164162741,
+            "candidate_normalized_set_probability": 0.21505450818924024,
+            "action_set_accuracy": 0.35,
+            "estimated_regret": 0.042083333333333306,
+            "canonical_mean_token_nll": 0.20504503064874968
+          },
+          "unscored": {
+            "num_samples": 0,
+            "num_candidate_sequences": 0,
+            "estimated_regret_num_samples": 0,
+            "mean_candidate_count": null,
+            "action_set_nll": null,
+            "candidate_normalized_set_probability": null,
+            "action_set_accuracy": null,
+            "estimated_regret": null,
+            "canonical_mean_token_nll": null
+          }
+        }
+      },
+      "val_action_set_nll": 3.5053470001683653,
+      "val_belief_loss": 0.8347174781374633,
+      "used_for_checkpoint_selection": false
+    },
+    {
+      "step": 100,
+      "action_validation": {
+        "num_samples": 64,
+        "num_candidate_sequences": 616,
+        "estimated_regret_num_samples": 64,
+        "mean_candidate_count": 9.625,
+        "action_set_nll": 3.313556066222329,
+        "candidate_normalized_set_probability": 0.4119392437253057,
+        "action_set_accuracy": 0.53125,
+        "estimated_regret": 0.0428117340686274,
+        "canonical_mean_token_nll": 0.17261194801471486,
+        "policy": {
+          "version": "empirical_all_answers_weighted_actions_v3",
+          "positive_gap_weight": 0.5,
+          "tie_tolerance": 1e-12,
+          "gap_threshold": 0.05,
+          "target_selection": "all_acceptable_answers_per_state",
+          "answer_weighting": "equal_share_of_state_weight",
+          "action_ending": "first_assistant_eos_inclusive",
+          "action_weight_normalization": "train_mean",
+          "checkpoint_selection": "val_action_set_nll"
+        },
+        "weighting": "equal_per_state_without_ambiguity_weights",
+        "checkpoint_metric": "action_set_nll",
+        "sequence_probability": "exp(sum of answer token logprobs through first assistant EOS, excluding later template separators)",
+        "candidate_probability": "renormalized over the enumerated legal JSON answers only",
+        "action_set_accuracy_prediction": "legal_candidate_argmax; not unconstrained generated actions",
+        "regret_definition": "max stored teacher candidate value minus chosen candidate value; undefined if unavailable",
+        "argmax_tie_break": "first candidate in the legal-action order",
+        "subgroups": {
+          "clear": {
+            "num_samples": 29,
+            "num_candidate_sequences": 239,
+            "estimated_regret_num_samples": 29,
+            "mean_candidate_count": 8.241379310344827,
+            "action_set_nll": 2.8950107220387844,
+            "candidate_normalized_set_probability": 0.5820312069020741,
+            "action_set_accuracy": 0.7241379310344828,
+            "estimated_regret": 0.04454022988505744,
+            "canonical_mean_token_nll": 0.14334781894413096
+          },
+          "tied": {
+            "num_samples": 15,
+            "num_candidate_sequences": 194,
+            "estimated_regret_num_samples": 15,
+            "mean_candidate_count": 12.933333333333334,
+            "action_set_nll": 3.565485185349454,
+            "candidate_normalized_set_probability": 0.25445376304923617,
+            "action_set_accuracy": 0.3333333333333333,
+            "estimated_regret": 0.05461601307189537,
+            "canonical_mean_token_nll": 0.21399644843504556
+          },
+          "small_gap": {
+            "num_samples": 20,
+            "num_candidate_sequences": 183,
+            "estimated_regret_num_samples": 20,
+            "mean_candidate_count": 9.15,
+            "action_set_nll": 3.7314999759431253,
+            "candidate_normalized_set_probability": 0.2834200076260436,
+            "action_set_accuracy": 0.4,
+            "estimated_regret": 0.03145220588235287,
+            "canonical_mean_token_nll": 0.18400655985181352
+          },
+          "unscored": {
+            "num_samples": 0,
+            "num_candidate_sequences": 0,
+            "estimated_regret_num_samples": 0,
+            "mean_candidate_count": null,
+            "action_set_nll": null,
+            "candidate_normalized_set_probability": null,
+            "action_set_accuracy": null,
+            "estimated_regret": null,
+            "canonical_mean_token_nll": null
+          }
+        }
+      },
+      "val_action_set_nll": 3.313556066222329,
+      "val_belief_loss": 0.7589700056705624,
+      "used_for_checkpoint_selection": false
+    }
+  ],
+  "step_checkpoints": [
+    {
+      "epoch": 1,
+      "step": 100,
+      "local_step": 100,
+      "state_path": "tinker://e9c91043-bbf2-5d50-ab19-134aaa605ee3:train:0/weights/sft-step-100"
+    },
+    {
+      "epoch": 1,
+      "step": 200,
+      "local_step": 200,
+      "state_path": "tinker://e9c91043-bbf2-5d50-ab19-134aaa605ee3:train:0/weights/sft-step-200"
+    },
+    {
+      "epoch": 1,
+      "step": 300,
+      "local_step": 300,
+      "state_path": "tinker://e9c91043-bbf2-5d50-ab19-134aaa605ee3:train:0/weights/sft-step-300"
+    },
+    {
+      "epoch": 1,
+      "step": 400,
+      "local_step": 400,
+      "state_path": "tinker://e9c91043-bbf2-5d50-ab19-134aaa605ee3:train:0/weights/sft-step-400"
+    },
+    {
+      "epoch": 1,
+      "step": 500,
+      "local_step": 500,
+      "state_path": "tinker://e9c91043-bbf2-5d50-ab19-134aaa605ee3:train:0/weights/sft-step-500"
+    },
+    {
+      "epoch": 2,
+      "step": 600,
+      "local_step": 50,
+      "state_path": "tinker://e9c91043-bbf2-5d50-ab19-134aaa605ee3:train:0/weights/sft-step-600"
+    },
+    {
+      "epoch": 2,
+      "step": 700,
+      "local_step": 150,
+      "state_path": "tinker://e9c91043-bbf2-5d50-ab19-134aaa605ee3:train:0/weights/sft-step-700"
+    },
+    {
+      "epoch": 2,
+      "step": 800,
+      "local_step": 250,
+      "state_path": "tinker://e9c91043-bbf2-5d50-ab19-134aaa605ee3:train:0/weights/sft-step-800"
+    },
+    {
+      "epoch": 2,
+      "step": 900,
+      "local_step": 350,
+      "state_path": "tinker://e9c91043-bbf2-5d50-ab19-134aaa605ee3:train:0/weights/sft-step-900"
+    },
+    {
+      "epoch": 2,
+      "step": 1000,
+      "local_step": 450,
+      "state_path": "tinker://e9c91043-bbf2-5d50-ab19-134aaa605ee3:train:0/weights/sft-step-1000"
+    },
+    {
+      "epoch": 3,
+      "step": 1200,
+      "local_step": 100,
+      "state_path": "tinker://e9c91043-bbf2-5d50-ab19-134aaa605ee3:train:0/weights/sft-step-1200"
+    },
+    {
+      "epoch": 3,
+      "step": 1300,
+      "local_step": 200,
+      "state_path": "tinker://e9c91043-bbf2-5d50-ab19-134aaa605ee3:train:0/weights/sft-step-1300"
+    },
+    {
+      "epoch": 3,
+      "step": 1400,
+      "local_step": 300,
+      "state_path": "tinker://e9c91043-bbf2-5d50-ab19-134aaa605ee3:train:0/weights/sft-step-1400"
+    },
+    {
+      "epoch": 3,
+      "step": 1500,
+      "local_step": 400,
+      "state_path": "tinker://e9c91043-bbf2-5d50-ab19-134aaa605ee3:train:0/weights/sft-step-1500"
+    },
+    {
+      "epoch": 3,
+      "step": 1600,
+      "local_step": 500,
+      "state_path": "tinker://e9c91043-bbf2-5d50-ab19-134aaa605ee3:train:0/weights/sft-step-1600"
+    }
+  ]
+}

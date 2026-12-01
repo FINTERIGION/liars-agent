@@ -1,0 +1,18 @@
+base_model: Qwen/Qwen3.5-9B
+budget_limit_usd: 5000
+budget_path: outputs/budget_usage.jsonl
+classifier_weights: results/adaptive_v5_20261130/models/small_classifier_weights.json
+contract:
+  decision_schema_version: belief_coupled_action_and_binary_belief_v5
+  observation_version: public_history_count_profile_v5
+  prompt_sha256: e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461
+  rules_version: liars_bar_research_v2
+  teacher_version: calibrated_posterior_continuation_v5
+method_version: adaptive_v5
+rl_adapter: results/adaptive_v5_20261130/models/rl/adapter_metadata.json
+sampling:
+  fallback_strategy: card_counter_safe
+  max_new_tokens: 256
+  temperature: 0.2
+  top_p: 0.9
+sft_adapter: results/adaptive_v5_20261130/models/sft/adapter_metadata.json

@@ -1,0 +1,86 @@
+{
+  "method_version": "adaptive_v5",
+  "base_model": "Qwen/Qwen3.5-9B",
+  "platform": "tinker",
+  "run_status": {
+    "stages": {
+      "data": "complete",
+      "estimate": "complete",
+      "estimate_trial": "complete",
+      "preflight": "complete",
+      "sft_trial": "trial_complete",
+      "sft": "complete",
+      "rl": "complete"
+    },
+    "real_experiments": "pending"
+  },
+  "dataset_release": {
+    "tag": "adaptive-v5-20261130",
+    "url": "https://github.com/FINTERIGION/liars-agent/releases/tag/adaptive-v5-20261130",
+    "archive": "liars-agent-adaptive-v5-20261130.tar.gz",
+    "archive_bytes": 89706718,
+    "archive_sha256": "8b1f9957612c3b9fe47145e85c1cc07cc3198c56ca27dc00e846cbb874c22e5d",
+    "raw_files": 319,
+    "raw_bytes": 2170613042,
+    "checksums": "datasets/adaptive-v5-20261130/FILES.sha256"
+  },
+  "sft": {
+    "status": "complete",
+    "formal_training_complete": true,
+    "epochs": 3,
+    "completed_steps": 1650,
+    "best_epoch": 3,
+    "best_val_loss": 2.1768822505314147,
+    "dataset_sha256": "52c21a6e92a20072561d6f857bf8990a688561798d28aa1a06c8ca6dd961ba93",
+    "sampler_path": "tinker://e9c91043-bbf2-5d50-ab19-134aaa605ee3:train:0/sampler_weights/sft-best-epoch-3",
+    "state_path": "tinker://e9c91043-bbf2-5d50-ab19-134aaa605ee3:train:0/weights/sft-epoch-3",
+    "wall_time_sec": 14933.050190764014
+  },
+  "rl": {
+    "status": "complete",
+    "formal_training_complete": true,
+    "completed_steps": 80,
+    "mean_win_rate": 0.3412,
+    "final_5_win_rate": 0.3,
+    "best_checkpoint": {
+      "step": 20,
+      "win_rate": 0.4167,
+      "challenge_hit_rate": 0.7089,
+      "truth_card_challenges": 83,
+      "truth_card_challenge_hit_rate": 0.6627,
+      "multi_bluff_rate": 0.0,
+      "hand_clears": 0,
+      "inline_belief_count": 453,
+      "inline_brier": 0.2073,
+      "inline_auc": 0.7297,
+      "fallback_rate": 0.0,
+      "state_path": "tinker://b8f72f04-6a3f-5d00-bd29-89e8e59d3e6a:train:0/weights/rl-step-0020",
+      "sampler_path": "tinker://b8f72f04-6a3f-5d00-bd29-89e8e59d3e6a:train:0/sampler_weights/rl-step-0020"
+    },
+    "final_sampler_path": "tinker://b8f72f04-6a3f-5d00-bd29-89e8e59d3e6a:train:0/sampler_weights/rl-final",
+    "final_state_path": "tinker://b8f72f04-6a3f-5d00-bd29-89e8e59d3e6a:train:0/weights/rl-final",
+    "final_validation": {
+      "num_blocks": 6,
+      "num_games": 24,
+      "wins": 9,
+      "win_rate": 0.375,
+      "fallback_rate": 0.0,
+      "challenge_hit_rate": 0.642,
+      "truth_card_challenges": 96,
+      "truth_card_challenge_hits": 59,
+      "truth_card_challenge_hit_rate": 0.6146,
+      "bluff_rate": 0.1982,
+      "multi_bluff_rate": null,
+      "hand_clears": 0,
+      "inline_belief_count": 407,
+      "inline_brier": 0.2023,
+      "inline_auc": 0.7383
+    },
+    "wall_time_sec": 36397.79
+  },
+  "cost": {
+    "estimated_total_usd": 1601.9334265051077,
+    "budget_limit_usd": 5000.0,
+    "accounting": "token-based estimate; generated-token upper bounds are separate from observed completion_tokens; provider invoice not inferred"
+  }
+}

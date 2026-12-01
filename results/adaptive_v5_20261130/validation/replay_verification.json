@@ -1,0 +1,24 @@
+{
+  "status": "pass",
+  "source_archive": "results/adaptive_v5_20261130/human_eval/adaptive_v5_demo_20261201.jsonl.gz",
+  "games": 13,
+  "steps": 933,
+  "unique_game_ids": 13,
+  "unique_trajectory_hashes": 13,
+  "method": "verify_replay_determinism(record.replay, raise_on_error=True)",
+  "verified_game_ids": [
+    "ui_3cb0a50a4eca48f5be32d5db27c5ce8e",
+    "ui_30b1afb8fc4f41a197d2a4ec7d7da9cd",
+    "ui_6ae3983ec6d147b08517d6ec328b8825",
+    "ui_809d505c52f44146a3a41a2e7b5b68a3",
+    "ui_f0c155e94e8d4eb49b47df10b87182db",
+    "ui_4917aaee849842dfa6db227074571ee4",
+    "ui_019a28ca528e4efeb42487495ef0bd31",
+    "ui_39ed6a25066b4c1b9ca5545f19888b7e",
+    "ui_672e0257e59c4bd2be442f1aa3042f90",
+    "ui_b0e08a3fcb404ca9bed28ea56212cfc0",
+    "ui_249d23f0b78e459fbad4652e73f16aa8",
+    "ui_94ed3ae0a3734edfac566d008a07d67b",
+    "ui_a4795cc59da04b6aa4a5bb7be48f9f72"
+  ]
+}

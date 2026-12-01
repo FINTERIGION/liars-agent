@@ -1,0 +1,25 @@
+{
+  "contract": {
+    "rules_version": "liars_bar_research_v2",
+    "observation_version": "public_history_count_profile_v5",
+    "teacher_version": "calibrated_posterior_continuation_v5",
+    "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+    "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+  },
+  "name": "small_classifier",
+  "bluff_weights": [
+    -0.5802,
+    -0.98921,
+    0.04887,
+    -0.68979,
+    -0.57636,
+    -0.57035,
+    3.11637,
+    -1.62793,
+    0.9929,
+    -0.18359,
+    -0.06682,
+    1.78445
+  ],
+  "challenge_prob_cutoff": 0.57
+}

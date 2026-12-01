@@ -1,0 +1,29 @@
+{
+  "contract": {
+    "rules_version": "liars_bar_research_v2",
+    "observation_version": "public_history_count_profile_v5",
+    "teacher_version": "calibrated_posterior_continuation_v5",
+    "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+    "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+  },
+  "source_state_path": "tinker://e9c91043-bbf2-5d50-ab19-134aaa605ee3:train:0/weights/sft-epoch-3",
+  "loss_fn": "ppo",
+  "completed_steps": 80,
+  "state_path": "tinker://b8f72f04-6a3f-5d00-bd29-89e8e59d3e6a:train:0/weights/rl-final",
+  "sampler_path": "tinker://b8f72f04-6a3f-5d00-bd29-89e8e59d3e6a:train:0/sampler_weights/rl-final",
+  "best_checkpoint": {
+    "step": 20,
+    "win_rate": 0.4167,
+    "challenge_hit_rate": 0.7089,
+    "truth_card_challenges": 83,
+    "truth_card_challenge_hit_rate": 0.6627,
+    "multi_bluff_rate": 0.0,
+    "hand_clears": 0,
+    "inline_belief_count": 453,
+    "inline_brier": 0.2073,
+    "inline_auc": 0.7297,
+    "fallback_rate": 0.0,
+    "state_path": "tinker://b8f72f04-6a3f-5d00-bd29-89e8e59d3e6a:train:0/weights/rl-step-0020",
+    "sampler_path": "tinker://b8f72f04-6a3f-5d00-bd29-89e8e59d3e6a:train:0/sampler_weights/rl-step-0020"
+  }
+}

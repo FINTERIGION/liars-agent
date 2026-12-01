@@ -1,0 +1,290 @@
+[
+  {
+    "epoch": 1,
+    "step": 550,
+    "training_logical_state_visits": {
+      "action": 8800,
+      "belief": 8800
+    },
+    "training_expanded_sequences": {
+      "action": 12243,
+      "belief": 8800
+    },
+    "training_optimizer_steps": 550,
+    "train_action_loss": 0.1621385242176858,
+    "train_belief_loss": 0.611026541581298,
+    "action_validation": {
+      "num_samples": 1000,
+      "num_candidate_sequences": 10183,
+      "estimated_regret_num_samples": 1000,
+      "mean_candidate_count": 10.183,
+      "action_set_nll": 2.7508166925820943,
+      "candidate_normalized_set_probability": 0.42144536846957015,
+      "action_set_accuracy": 0.546,
+      "estimated_regret": 0.029532598039215662,
+      "canonical_mean_token_nll": 0.14903441238774512,
+      "policy": {
+        "version": "empirical_all_answers_weighted_actions_v3",
+        "positive_gap_weight": 0.5,
+        "tie_tolerance": 1e-12,
+        "gap_threshold": 0.05,
+        "target_selection": "all_acceptable_answers_per_state",
+        "answer_weighting": "equal_share_of_state_weight",
+        "action_ending": "first_assistant_eos_inclusive",
+        "action_weight_normalization": "train_mean",
+        "checkpoint_selection": "val_action_set_nll"
+      },
+      "weighting": "equal_per_state_without_ambiguity_weights",
+      "checkpoint_metric": "action_set_nll",
+      "sequence_probability": "exp(sum of answer token logprobs through first assistant EOS, excluding later template separators)",
+      "candidate_probability": "renormalized over the enumerated legal JSON answers only",
+      "action_set_accuracy_prediction": "legal_candidate_argmax; not unconstrained generated actions",
+      "regret_definition": "max stored teacher candidate value minus chosen candidate value; undefined if unavailable",
+      "argmax_tie_break": "first candidate in the legal-action order",
+      "subgroups": {
+        "clear": {
+          "num_samples": 324,
+          "num_candidate_sequences": 2701,
+          "estimated_regret_num_samples": 324,
+          "mean_candidate_count": 8.33641975308642,
+          "action_set_nll": 2.5174023334324196,
+          "candidate_normalized_set_probability": 0.6060079253147385,
+          "action_set_accuracy": 0.7839506172839507,
+          "estimated_regret": 0.025070730452674876,
+          "canonical_mean_token_nll": 0.1233558072155345
+        },
+        "tied": {
+          "num_samples": 316,
+          "num_candidate_sequences": 3880,
+          "estimated_regret_num_samples": 316,
+          "mean_candidate_count": 12.278481012658228,
+          "action_set_nll": 2.6492221924043493,
+          "candidate_normalized_set_probability": 0.32536238683369195,
+          "action_set_accuracy": 0.36075949367088606,
+          "estimated_regret": 0.03975358339538344,
+          "canonical_mean_token_nll": 0.17365286537878097
+        },
+        "small_gap": {
+          "num_samples": 360,
+          "num_candidate_sequences": 3602,
+          "estimated_regret_num_samples": 360,
+          "mean_candidate_count": 10.005555555555556,
+          "action_set_nll": 3.0500670104172665,
+          "candidate_normalized_set_probability": 0.3396785734115229,
+          "action_set_accuracy": 0.49444444444444446,
+          "estimated_regret": 0.024576525054466208,
+          "canonical_mean_token_nll": 0.1505356260839365
+        },
+        "unscored": {
+          "num_samples": 0,
+          "num_candidate_sequences": 0,
+          "estimated_regret_num_samples": 0,
+          "mean_candidate_count": null,
+          "action_set_nll": null,
+          "candidate_normalized_set_probability": null,
+          "action_set_accuracy": null,
+          "estimated_regret": null,
+          "canonical_mean_token_nll": null
+        }
+      }
+    },
+    "val_action_set_nll": 2.7508166925820943,
+    "val_action_canonical_token_nll": 0.14903441238774512,
+    "val_action_loss": 2.7508166925820943,
+    "val_belief_loss": 0.6343058800565802,
+    "train_loss": 0.3865825328994919,
+    "val_loss": 2.7508166925820943
+  },
+  {
+    "epoch": 2,
+    "step": 1100,
+    "training_logical_state_visits": {
+      "action": 8800,
+      "belief": 8800
+    },
+    "training_expanded_sequences": {
+      "action": 12243,
+      "belief": 8800
+    },
+    "training_optimizer_steps": 550,
+    "train_action_loss": 0.13034197739392658,
+    "train_belief_loss": 0.5751750554865596,
+    "action_validation": {
+      "num_samples": 1000,
+      "num_candidate_sequences": 10183,
+      "estimated_regret_num_samples": 1000,
+      "mean_candidate_count": 10.183,
+      "action_set_nll": 2.312891227167384,
+      "candidate_normalized_set_probability": 0.4077084726479802,
+      "action_set_accuracy": 0.531,
+      "estimated_regret": 0.030069362745098017,
+      "canonical_mean_token_nll": 0.12796640377406585,
+      "policy": {
+        "version": "empirical_all_answers_weighted_actions_v3",
+        "positive_gap_weight": 0.5,
+        "tie_tolerance": 1e-12,
+        "gap_threshold": 0.05,
+        "target_selection": "all_acceptable_answers_per_state",
+        "answer_weighting": "equal_share_of_state_weight",
+        "action_ending": "first_assistant_eos_inclusive",
+        "action_weight_normalization": "train_mean",
+        "checkpoint_selection": "val_action_set_nll"
+      },
+      "weighting": "equal_per_state_without_ambiguity_weights",
+      "checkpoint_metric": "action_set_nll",
+      "sequence_probability": "exp(sum of answer token logprobs through first assistant EOS, excluding later template separators)",
+      "candidate_probability": "renormalized over the enumerated legal JSON answers only",
+      "action_set_accuracy_prediction": "legal_candidate_argmax; not unconstrained generated actions",
+      "regret_definition": "max stored teacher candidate value minus chosen candidate value; undefined if unavailable",
+      "argmax_tie_break": "first candidate in the legal-action order",
+      "subgroups": {
+        "clear": {
+          "num_samples": 324,
+          "num_candidate_sequences": 2701,
+          "estimated_regret_num_samples": 324,
+          "mean_candidate_count": 8.33641975308642,
+          "action_set_nll": 1.9855670872577684,
+          "candidate_normalized_set_probability": 0.5680116756197657,
+          "action_set_accuracy": 0.808641975308642,
+          "estimated_regret": 0.021181312030985215,
+          "canonical_mean_token_nll": 0.09747497040507522
+        },
+        "tied": {
+          "num_samples": 316,
+          "num_candidate_sequences": 3880,
+          "estimated_regret_num_samples": 316,
+          "mean_candidate_count": 12.278481012658228,
+          "action_set_nll": 2.4122634461843453,
+          "candidate_normalized_set_probability": 0.3178523198956795,
+          "action_set_accuracy": 0.2721518987341772,
+          "estimated_regret": 0.04864653139736904,
+          "canonical_mean_token_nll": 0.16303708467030395
+        },
+        "small_gap": {
+          "num_samples": 360,
+          "num_candidate_sequences": 3602,
+          "estimated_regret_num_samples": 360,
+          "mean_candidate_count": 10.005555555555556,
+          "action_set_nll": 2.5202562275044826,
+          "candidate_normalized_set_probability": 0.3423093240559483,
+          "action_set_accuracy": 0.5083333333333333,
+          "estimated_regret": 0.02176198257080607,
+          "canonical_mean_token_nll": 0.12462442946390397
+        },
+        "unscored": {
+          "num_samples": 0,
+          "num_candidate_sequences": 0,
+          "estimated_regret_num_samples": 0,
+          "mean_candidate_count": null,
+          "action_set_nll": null,
+          "candidate_normalized_set_probability": null,
+          "action_set_accuracy": null,
+          "estimated_regret": null,
+          "canonical_mean_token_nll": null
+        }
+      }
+    },
+    "val_action_set_nll": 2.312891227167384,
+    "val_action_canonical_token_nll": 0.12796640377406585,
+    "val_action_loss": 2.312891227167384,
+    "val_belief_loss": 0.6046133679052892,
+    "train_loss": 0.3527585164402431,
+    "val_loss": 2.312891227167384
+  },
+  {
+    "epoch": 3,
+    "step": 1650,
+    "training_logical_state_visits": {
+      "action": 8800,
+      "belief": 8800
+    },
+    "training_expanded_sequences": {
+      "action": 12243,
+      "belief": 8800
+    },
+    "training_optimizer_steps": 550,
+    "train_action_loss": 0.12089762597434732,
+    "train_belief_loss": 0.5691984032426527,
+    "action_validation": {
+      "num_samples": 1000,
+      "num_candidate_sequences": 10183,
+      "estimated_regret_num_samples": 1000,
+      "mean_candidate_count": 10.183,
+      "action_set_nll": 2.1768822505314147,
+      "candidate_normalized_set_probability": 0.43943973746838283,
+      "action_set_accuracy": 0.561,
+      "estimated_regret": 0.02809473039215685,
+      "canonical_mean_token_nll": 0.12189494890802163,
+      "policy": {
+        "version": "empirical_all_answers_weighted_actions_v3",
+        "positive_gap_weight": 0.5,
+        "tie_tolerance": 1e-12,
+        "gap_threshold": 0.05,
+        "target_selection": "all_acceptable_answers_per_state",
+        "answer_weighting": "equal_share_of_state_weight",
+        "action_ending": "first_assistant_eos_inclusive",
+        "action_weight_normalization": "train_mean",
+        "checkpoint_selection": "val_action_set_nll"
+      },
+      "weighting": "equal_per_state_without_ambiguity_weights",
+      "checkpoint_metric": "action_set_nll",
+      "sequence_probability": "exp(sum of answer token logprobs through first assistant EOS, excluding later template separators)",
+      "candidate_probability": "renormalized over the enumerated legal JSON answers only",
+      "action_set_accuracy_prediction": "legal_candidate_argmax; not unconstrained generated actions",
+      "regret_definition": "max stored teacher candidate value minus chosen candidate value; undefined if unavailable",
+      "argmax_tie_break": "first candidate in the legal-action order",
+      "subgroups": {
+        "clear": {
+          "num_samples": 324,
+          "num_candidate_sequences": 2701,
+          "estimated_regret_num_samples": 324,
+          "mean_candidate_count": 8.33641975308642,
+          "action_set_nll": 1.8280333060031189,
+          "candidate_normalized_set_probability": 0.6123859184540899,
+          "action_set_accuracy": 0.808641975308642,
+          "estimated_regret": 0.0221503570564028,
+          "canonical_mean_token_nll": 0.0898391748257055
+        },
+        "tied": {
+          "num_samples": 316,
+          "num_candidate_sequences": 3880,
+          "estimated_regret_num_samples": 316,
+          "mean_candidate_count": 12.278481012658228,
+          "action_set_nll": 2.2261224215412416,
+          "candidate_normalized_set_probability": 0.3536099650441508,
+          "action_set_accuracy": 0.37658227848101267,
+          "estimated_regret": 0.041153589600397104,
+          "canonical_mean_token_nll": 0.15575209296674786
+        },
+        "small_gap": {
+          "num_samples": 360,
+          "num_candidate_sequences": 3602,
+          "estimated_regret_num_samples": 360,
+          "mean_candidate_count": 10.005555555555556,
+          "action_set_nll": 2.4476243727204774,
+          "candidate_normalized_set_probability": 0.3591276414869612,
+          "action_set_accuracy": 0.5,
+          "estimated_regret": 0.0219818899782135,
+          "canonical_mean_token_nll": 0.12102609690833534
+        },
+        "unscored": {
+          "num_samples": 0,
+          "num_candidate_sequences": 0,
+          "estimated_regret_num_samples": 0,
+          "mean_candidate_count": null,
+          "action_set_nll": null,
+          "candidate_normalized_set_probability": null,
+          "action_set_accuracy": null,
+          "estimated_regret": null,
+          "canonical_mean_token_nll": null
+        }
+      }
+    },
+    "val_action_set_nll": 2.1768822505314147,
+    "val_action_canonical_token_nll": 0.12189494890802163,
+    "val_action_loss": 2.1768822505314147,
+    "val_belief_loss": 0.5924940655407764,
+    "train_loss": 0.3450480146085,
+    "val_loss": 2.1768822505314147
+  }
+]

@@ -1,0 +1,2199 @@
+{
+  "contract": {
+    "rules_version": "liars_bar_research_v2",
+    "observation_version": "public_history_count_profile_v5",
+    "teacher_version": "calibrated_posterior_continuation_v5",
+    "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+    "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+  },
+  "method_version": "adaptive_v5",
+  "target_samples": 10000,
+  "actual_samples": 10800,
+  "belief_target_samples": 10000,
+  "actual_belief_samples": 10000,
+  "counterfactual_train_samples": 800,
+  "calibrated_posterior_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/models/v5_calibrated_posterior.json",
+  "shortfall": 0,
+  "games_generated": 1000,
+  "samples_per_split": {
+    "train": 16802,
+    "val": 1997,
+    "test": 2001
+  },
+  "task_samples_per_split": {
+    "train": {
+      "action": 8800,
+      "belief": 8002
+    },
+    "val": {
+      "action": 1000,
+      "belief": 997
+    },
+    "test": {
+      "action": 1000,
+      "belief": 1001
+    }
+  },
+  "games_per_split": {
+    "train": 1600,
+    "val": 100,
+    "test": 100
+  },
+  "classifier_fit": {
+    "num_samples": 8002,
+    "final_bce_loss": 0.5924
+  },
+  "batches": [
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 0,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_4396285245471476681_game_00003",
+          "train_v5_4396285245471476681_game_00007",
+          "train_v5_4396285245471476681_game_00015",
+          "train_v5_4396285245471476681_game_00002",
+          "train_v5_4396285245471476681_game_00004",
+          "train_v5_4396285245471476681_game_00008",
+          "train_v5_4396285245471476681_game_00000",
+          "train_v5_4396285245471476681_game_00001",
+          "train_v5_4396285245471476681_game_00012",
+          "train_v5_4396285245471476681_game_00009",
+          "train_v5_4396285245471476681_game_00013",
+          "train_v5_4396285245471476681_game_00011",
+          "train_v5_4396285245471476681_game_00019",
+          "train_v5_4396285245471476681_game_00005",
+          "train_v5_4396285245471476681_game_00018",
+          "train_v5_4396285245471476681_game_00006"
+        ],
+        "val": [
+          "train_v5_4396285245471476681_game_00010",
+          "train_v5_4396285245471476681_game_00016"
+        ],
+        "test": [
+          "train_v5_4396285245471476681_game_00017",
+          "train_v5_4396285245471476681_game_00014"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0000.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0000.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 1,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_18223940653684699448_game_00010",
+          "train_v5_18223940653684699448_game_00004",
+          "train_v5_18223940653684699448_game_00015",
+          "train_v5_18223940653684699448_game_00008",
+          "train_v5_18223940653684699448_game_00002",
+          "train_v5_18223940653684699448_game_00014",
+          "train_v5_18223940653684699448_game_00016",
+          "train_v5_18223940653684699448_game_00013",
+          "train_v5_18223940653684699448_game_00009",
+          "train_v5_18223940653684699448_game_00005",
+          "train_v5_18223940653684699448_game_00006",
+          "train_v5_18223940653684699448_game_00003",
+          "train_v5_18223940653684699448_game_00012",
+          "train_v5_18223940653684699448_game_00019",
+          "train_v5_18223940653684699448_game_00011",
+          "train_v5_18223940653684699448_game_00000"
+        ],
+        "val": [
+          "train_v5_18223940653684699448_game_00018",
+          "train_v5_18223940653684699448_game_00017"
+        ],
+        "test": [
+          "train_v5_18223940653684699448_game_00001",
+          "train_v5_18223940653684699448_game_00007"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0001.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0001.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 2,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_12974689752289714840_game_00012",
+          "train_v5_12974689752289714840_game_00016",
+          "train_v5_12974689752289714840_game_00003",
+          "train_v5_12974689752289714840_game_00004",
+          "train_v5_12974689752289714840_game_00013",
+          "train_v5_12974689752289714840_game_00008",
+          "train_v5_12974689752289714840_game_00017",
+          "train_v5_12974689752289714840_game_00002",
+          "train_v5_12974689752289714840_game_00001",
+          "train_v5_12974689752289714840_game_00015",
+          "train_v5_12974689752289714840_game_00019",
+          "train_v5_12974689752289714840_game_00014",
+          "train_v5_12974689752289714840_game_00007",
+          "train_v5_12974689752289714840_game_00009",
+          "train_v5_12974689752289714840_game_00011",
+          "train_v5_12974689752289714840_game_00006"
+        ],
+        "val": [
+          "train_v5_12974689752289714840_game_00010",
+          "train_v5_12974689752289714840_game_00000"
+        ],
+        "test": [
+          "train_v5_12974689752289714840_game_00018",
+          "train_v5_12974689752289714840_game_00005"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0002.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0002.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 3,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_3782854923426571536_game_00003",
+          "train_v5_3782854923426571536_game_00016",
+          "train_v5_3782854923426571536_game_00007",
+          "train_v5_3782854923426571536_game_00006",
+          "train_v5_3782854923426571536_game_00000",
+          "train_v5_3782854923426571536_game_00004",
+          "train_v5_3782854923426571536_game_00013",
+          "train_v5_3782854923426571536_game_00018",
+          "train_v5_3782854923426571536_game_00017",
+          "train_v5_3782854923426571536_game_00009",
+          "train_v5_3782854923426571536_game_00015",
+          "train_v5_3782854923426571536_game_00002",
+          "train_v5_3782854923426571536_game_00001",
+          "train_v5_3782854923426571536_game_00008",
+          "train_v5_3782854923426571536_game_00019",
+          "train_v5_3782854923426571536_game_00011"
+        ],
+        "val": [
+          "train_v5_3782854923426571536_game_00010",
+          "train_v5_3782854923426571536_game_00014"
+        ],
+        "test": [
+          "train_v5_3782854923426571536_game_00005",
+          "train_v5_3782854923426571536_game_00012"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0003.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0003.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 4,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_1406330715089384441_game_00009",
+          "train_v5_1406330715089384441_game_00012",
+          "train_v5_1406330715089384441_game_00007",
+          "train_v5_1406330715089384441_game_00017",
+          "train_v5_1406330715089384441_game_00010",
+          "train_v5_1406330715089384441_game_00016",
+          "train_v5_1406330715089384441_game_00014",
+          "train_v5_1406330715089384441_game_00019",
+          "train_v5_1406330715089384441_game_00003",
+          "train_v5_1406330715089384441_game_00018",
+          "train_v5_1406330715089384441_game_00004",
+          "train_v5_1406330715089384441_game_00008",
+          "train_v5_1406330715089384441_game_00002",
+          "train_v5_1406330715089384441_game_00001",
+          "train_v5_1406330715089384441_game_00005",
+          "train_v5_1406330715089384441_game_00000"
+        ],
+        "val": [
+          "train_v5_1406330715089384441_game_00006",
+          "train_v5_1406330715089384441_game_00013"
+        ],
+        "test": [
+          "train_v5_1406330715089384441_game_00011",
+          "train_v5_1406330715089384441_game_00015"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0004.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0004.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 5,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_11823973391278970518_game_00019",
+          "train_v5_11823973391278970518_game_00017",
+          "train_v5_11823973391278970518_game_00007",
+          "train_v5_11823973391278970518_game_00003",
+          "train_v5_11823973391278970518_game_00018",
+          "train_v5_11823973391278970518_game_00004",
+          "train_v5_11823973391278970518_game_00002",
+          "train_v5_11823973391278970518_game_00009",
+          "train_v5_11823973391278970518_game_00014",
+          "train_v5_11823973391278970518_game_00000",
+          "train_v5_11823973391278970518_game_00005",
+          "train_v5_11823973391278970518_game_00013",
+          "train_v5_11823973391278970518_game_00016",
+          "train_v5_11823973391278970518_game_00011",
+          "train_v5_11823973391278970518_game_00008",
+          "train_v5_11823973391278970518_game_00015"
+        ],
+        "val": [
+          "train_v5_11823973391278970518_game_00006",
+          "train_v5_11823973391278970518_game_00010"
+        ],
+        "test": [
+          "train_v5_11823973391278970518_game_00012",
+          "train_v5_11823973391278970518_game_00001"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0005.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0005.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 6,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_16781042603152432473_game_00014",
+          "train_v5_16781042603152432473_game_00005",
+          "train_v5_16781042603152432473_game_00001",
+          "train_v5_16781042603152432473_game_00002",
+          "train_v5_16781042603152432473_game_00012",
+          "train_v5_16781042603152432473_game_00009",
+          "train_v5_16781042603152432473_game_00006",
+          "train_v5_16781042603152432473_game_00018",
+          "train_v5_16781042603152432473_game_00017",
+          "train_v5_16781042603152432473_game_00013",
+          "train_v5_16781042603152432473_game_00000",
+          "train_v5_16781042603152432473_game_00011",
+          "train_v5_16781042603152432473_game_00008",
+          "train_v5_16781042603152432473_game_00010",
+          "train_v5_16781042603152432473_game_00016",
+          "train_v5_16781042603152432473_game_00015"
+        ],
+        "val": [
+          "train_v5_16781042603152432473_game_00007",
+          "train_v5_16781042603152432473_game_00003"
+        ],
+        "test": [
+          "train_v5_16781042603152432473_game_00004",
+          "train_v5_16781042603152432473_game_00019"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0006.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0006.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 7,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_4735280263600141487_game_00004",
+          "train_v5_4735280263600141487_game_00018",
+          "train_v5_4735280263600141487_game_00003",
+          "train_v5_4735280263600141487_game_00009",
+          "train_v5_4735280263600141487_game_00008",
+          "train_v5_4735280263600141487_game_00012",
+          "train_v5_4735280263600141487_game_00005",
+          "train_v5_4735280263600141487_game_00011",
+          "train_v5_4735280263600141487_game_00010",
+          "train_v5_4735280263600141487_game_00000",
+          "train_v5_4735280263600141487_game_00006",
+          "train_v5_4735280263600141487_game_00007",
+          "train_v5_4735280263600141487_game_00015",
+          "train_v5_4735280263600141487_game_00017",
+          "train_v5_4735280263600141487_game_00016",
+          "train_v5_4735280263600141487_game_00001"
+        ],
+        "val": [
+          "train_v5_4735280263600141487_game_00013",
+          "train_v5_4735280263600141487_game_00014"
+        ],
+        "test": [
+          "train_v5_4735280263600141487_game_00019",
+          "train_v5_4735280263600141487_game_00002"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0007.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0007.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 8,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_8790244991199745718_game_00016",
+          "train_v5_8790244991199745718_game_00002",
+          "train_v5_8790244991199745718_game_00009",
+          "train_v5_8790244991199745718_game_00000",
+          "train_v5_8790244991199745718_game_00018",
+          "train_v5_8790244991199745718_game_00014",
+          "train_v5_8790244991199745718_game_00010",
+          "train_v5_8790244991199745718_game_00005",
+          "train_v5_8790244991199745718_game_00001",
+          "train_v5_8790244991199745718_game_00013",
+          "train_v5_8790244991199745718_game_00003",
+          "train_v5_8790244991199745718_game_00008",
+          "train_v5_8790244991199745718_game_00017",
+          "train_v5_8790244991199745718_game_00015",
+          "train_v5_8790244991199745718_game_00006",
+          "train_v5_8790244991199745718_game_00012"
+        ],
+        "val": [
+          "train_v5_8790244991199745718_game_00004",
+          "train_v5_8790244991199745718_game_00011"
+        ],
+        "test": [
+          "train_v5_8790244991199745718_game_00019",
+          "train_v5_8790244991199745718_game_00007"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0008.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0008.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 9,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_912000242679049023_game_00010",
+          "train_v5_912000242679049023_game_00004",
+          "train_v5_912000242679049023_game_00000",
+          "train_v5_912000242679049023_game_00019",
+          "train_v5_912000242679049023_game_00006",
+          "train_v5_912000242679049023_game_00007",
+          "train_v5_912000242679049023_game_00013",
+          "train_v5_912000242679049023_game_00002",
+          "train_v5_912000242679049023_game_00017",
+          "train_v5_912000242679049023_game_00001",
+          "train_v5_912000242679049023_game_00003",
+          "train_v5_912000242679049023_game_00012",
+          "train_v5_912000242679049023_game_00011",
+          "train_v5_912000242679049023_game_00005",
+          "train_v5_912000242679049023_game_00008",
+          "train_v5_912000242679049023_game_00009"
+        ],
+        "val": [
+          "train_v5_912000242679049023_game_00015",
+          "train_v5_912000242679049023_game_00016"
+        ],
+        "test": [
+          "train_v5_912000242679049023_game_00014",
+          "train_v5_912000242679049023_game_00018"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0009.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0009.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 10,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_9928000258758049445_game_00011",
+          "train_v5_9928000258758049445_game_00000",
+          "train_v5_9928000258758049445_game_00005",
+          "train_v5_9928000258758049445_game_00007",
+          "train_v5_9928000258758049445_game_00013",
+          "train_v5_9928000258758049445_game_00019",
+          "train_v5_9928000258758049445_game_00010",
+          "train_v5_9928000258758049445_game_00003",
+          "train_v5_9928000258758049445_game_00012",
+          "train_v5_9928000258758049445_game_00016",
+          "train_v5_9928000258758049445_game_00001",
+          "train_v5_9928000258758049445_game_00009",
+          "train_v5_9928000258758049445_game_00004",
+          "train_v5_9928000258758049445_game_00008",
+          "train_v5_9928000258758049445_game_00015",
+          "train_v5_9928000258758049445_game_00017"
+        ],
+        "val": [
+          "train_v5_9928000258758049445_game_00018",
+          "train_v5_9928000258758049445_game_00002"
+        ],
+        "test": [
+          "train_v5_9928000258758049445_game_00014",
+          "train_v5_9928000258758049445_game_00006"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0010.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0010.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 11,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_5651678475775912230_game_00007",
+          "train_v5_5651678475775912230_game_00018",
+          "train_v5_5651678475775912230_game_00000",
+          "train_v5_5651678475775912230_game_00001",
+          "train_v5_5651678475775912230_game_00012",
+          "train_v5_5651678475775912230_game_00017",
+          "train_v5_5651678475775912230_game_00005",
+          "train_v5_5651678475775912230_game_00010",
+          "train_v5_5651678475775912230_game_00006",
+          "train_v5_5651678475775912230_game_00015",
+          "train_v5_5651678475775912230_game_00014",
+          "train_v5_5651678475775912230_game_00013",
+          "train_v5_5651678475775912230_game_00019",
+          "train_v5_5651678475775912230_game_00002",
+          "train_v5_5651678475775912230_game_00008",
+          "train_v5_5651678475775912230_game_00009"
+        ],
+        "val": [
+          "train_v5_5651678475775912230_game_00003",
+          "train_v5_5651678475775912230_game_00016"
+        ],
+        "test": [
+          "train_v5_5651678475775912230_game_00004",
+          "train_v5_5651678475775912230_game_00011"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0011.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0011.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 12,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_5666605641196035007_game_00004",
+          "train_v5_5666605641196035007_game_00007",
+          "train_v5_5666605641196035007_game_00006",
+          "train_v5_5666605641196035007_game_00005",
+          "train_v5_5666605641196035007_game_00019",
+          "train_v5_5666605641196035007_game_00002",
+          "train_v5_5666605641196035007_game_00017",
+          "train_v5_5666605641196035007_game_00010",
+          "train_v5_5666605641196035007_game_00003",
+          "train_v5_5666605641196035007_game_00008",
+          "train_v5_5666605641196035007_game_00014",
+          "train_v5_5666605641196035007_game_00012",
+          "train_v5_5666605641196035007_game_00018",
+          "train_v5_5666605641196035007_game_00011",
+          "train_v5_5666605641196035007_game_00013",
+          "train_v5_5666605641196035007_game_00001"
+        ],
+        "val": [
+          "train_v5_5666605641196035007_game_00016",
+          "train_v5_5666605641196035007_game_00015"
+        ],
+        "test": [
+          "train_v5_5666605641196035007_game_00000",
+          "train_v5_5666605641196035007_game_00009"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0012.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0012.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 13,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_10860149085061510172_game_00006",
+          "train_v5_10860149085061510172_game_00014",
+          "train_v5_10860149085061510172_game_00009",
+          "train_v5_10860149085061510172_game_00000",
+          "train_v5_10860149085061510172_game_00017",
+          "train_v5_10860149085061510172_game_00010",
+          "train_v5_10860149085061510172_game_00016",
+          "train_v5_10860149085061510172_game_00005",
+          "train_v5_10860149085061510172_game_00011",
+          "train_v5_10860149085061510172_game_00007",
+          "train_v5_10860149085061510172_game_00003",
+          "train_v5_10860149085061510172_game_00008",
+          "train_v5_10860149085061510172_game_00004",
+          "train_v5_10860149085061510172_game_00001",
+          "train_v5_10860149085061510172_game_00018",
+          "train_v5_10860149085061510172_game_00019"
+        ],
+        "val": [
+          "train_v5_10860149085061510172_game_00012",
+          "train_v5_10860149085061510172_game_00002"
+        ],
+        "test": [
+          "train_v5_10860149085061510172_game_00015",
+          "train_v5_10860149085061510172_game_00013"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0013.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0013.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 14,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_17192336922890010546_game_00013",
+          "train_v5_17192336922890010546_game_00003",
+          "train_v5_17192336922890010546_game_00015",
+          "train_v5_17192336922890010546_game_00012",
+          "train_v5_17192336922890010546_game_00011",
+          "train_v5_17192336922890010546_game_00009",
+          "train_v5_17192336922890010546_game_00016",
+          "train_v5_17192336922890010546_game_00008",
+          "train_v5_17192336922890010546_game_00002",
+          "train_v5_17192336922890010546_game_00001",
+          "train_v5_17192336922890010546_game_00010",
+          "train_v5_17192336922890010546_game_00019",
+          "train_v5_17192336922890010546_game_00005",
+          "train_v5_17192336922890010546_game_00014",
+          "train_v5_17192336922890010546_game_00018",
+          "train_v5_17192336922890010546_game_00007"
+        ],
+        "val": [
+          "train_v5_17192336922890010546_game_00006",
+          "train_v5_17192336922890010546_game_00000"
+        ],
+        "test": [
+          "train_v5_17192336922890010546_game_00004",
+          "train_v5_17192336922890010546_game_00017"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0014.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0014.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 15,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_13127552247349862412_game_00007",
+          "train_v5_13127552247349862412_game_00013",
+          "train_v5_13127552247349862412_game_00017",
+          "train_v5_13127552247349862412_game_00019",
+          "train_v5_13127552247349862412_game_00000",
+          "train_v5_13127552247349862412_game_00015",
+          "train_v5_13127552247349862412_game_00003",
+          "train_v5_13127552247349862412_game_00008",
+          "train_v5_13127552247349862412_game_00010",
+          "train_v5_13127552247349862412_game_00005",
+          "train_v5_13127552247349862412_game_00011",
+          "train_v5_13127552247349862412_game_00002",
+          "train_v5_13127552247349862412_game_00016",
+          "train_v5_13127552247349862412_game_00004",
+          "train_v5_13127552247349862412_game_00001",
+          "train_v5_13127552247349862412_game_00009"
+        ],
+        "val": [
+          "train_v5_13127552247349862412_game_00012",
+          "train_v5_13127552247349862412_game_00014"
+        ],
+        "test": [
+          "train_v5_13127552247349862412_game_00006",
+          "train_v5_13127552247349862412_game_00018"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0015.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0015.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 16,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_9359485158018520185_game_00002",
+          "train_v5_9359485158018520185_game_00006",
+          "train_v5_9359485158018520185_game_00009",
+          "train_v5_9359485158018520185_game_00008",
+          "train_v5_9359485158018520185_game_00007",
+          "train_v5_9359485158018520185_game_00003",
+          "train_v5_9359485158018520185_game_00011",
+          "train_v5_9359485158018520185_game_00005",
+          "train_v5_9359485158018520185_game_00010",
+          "train_v5_9359485158018520185_game_00016",
+          "train_v5_9359485158018520185_game_00019",
+          "train_v5_9359485158018520185_game_00012",
+          "train_v5_9359485158018520185_game_00018",
+          "train_v5_9359485158018520185_game_00017",
+          "train_v5_9359485158018520185_game_00001",
+          "train_v5_9359485158018520185_game_00014"
+        ],
+        "val": [
+          "train_v5_9359485158018520185_game_00013",
+          "train_v5_9359485158018520185_game_00004"
+        ],
+        "test": [
+          "train_v5_9359485158018520185_game_00000",
+          "train_v5_9359485158018520185_game_00015"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0016.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0016.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 17,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_16092423100992187344_game_00006",
+          "train_v5_16092423100992187344_game_00018",
+          "train_v5_16092423100992187344_game_00005",
+          "train_v5_16092423100992187344_game_00011",
+          "train_v5_16092423100992187344_game_00015",
+          "train_v5_16092423100992187344_game_00001",
+          "train_v5_16092423100992187344_game_00014",
+          "train_v5_16092423100992187344_game_00010",
+          "train_v5_16092423100992187344_game_00019",
+          "train_v5_16092423100992187344_game_00017",
+          "train_v5_16092423100992187344_game_00008",
+          "train_v5_16092423100992187344_game_00004",
+          "train_v5_16092423100992187344_game_00000",
+          "train_v5_16092423100992187344_game_00012",
+          "train_v5_16092423100992187344_game_00013",
+          "train_v5_16092423100992187344_game_00002"
+        ],
+        "val": [
+          "train_v5_16092423100992187344_game_00003",
+          "train_v5_16092423100992187344_game_00016"
+        ],
+        "test": [
+          "train_v5_16092423100992187344_game_00007",
+          "train_v5_16092423100992187344_game_00009"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0017.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0017.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 18,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_11263206065704388541_game_00004",
+          "train_v5_11263206065704388541_game_00002",
+          "train_v5_11263206065704388541_game_00018",
+          "train_v5_11263206065704388541_game_00011",
+          "train_v5_11263206065704388541_game_00010",
+          "train_v5_11263206065704388541_game_00000",
+          "train_v5_11263206065704388541_game_00017",
+          "train_v5_11263206065704388541_game_00007",
+          "train_v5_11263206065704388541_game_00012",
+          "train_v5_11263206065704388541_game_00005",
+          "train_v5_11263206065704388541_game_00015",
+          "train_v5_11263206065704388541_game_00009",
+          "train_v5_11263206065704388541_game_00003",
+          "train_v5_11263206065704388541_game_00008",
+          "train_v5_11263206065704388541_game_00001",
+          "train_v5_11263206065704388541_game_00013"
+        ],
+        "val": [
+          "train_v5_11263206065704388541_game_00006",
+          "train_v5_11263206065704388541_game_00019"
+        ],
+        "test": [
+          "train_v5_11263206065704388541_game_00014",
+          "train_v5_11263206065704388541_game_00016"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0018.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0018.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 19,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_17695754495944118688_game_00007",
+          "train_v5_17695754495944118688_game_00002",
+          "train_v5_17695754495944118688_game_00014",
+          "train_v5_17695754495944118688_game_00016",
+          "train_v5_17695754495944118688_game_00000",
+          "train_v5_17695754495944118688_game_00009",
+          "train_v5_17695754495944118688_game_00012",
+          "train_v5_17695754495944118688_game_00011",
+          "train_v5_17695754495944118688_game_00005",
+          "train_v5_17695754495944118688_game_00018",
+          "train_v5_17695754495944118688_game_00015",
+          "train_v5_17695754495944118688_game_00019",
+          "train_v5_17695754495944118688_game_00006",
+          "train_v5_17695754495944118688_game_00003",
+          "train_v5_17695754495944118688_game_00017",
+          "train_v5_17695754495944118688_game_00013"
+        ],
+        "val": [
+          "train_v5_17695754495944118688_game_00001",
+          "train_v5_17695754495944118688_game_00004"
+        ],
+        "test": [
+          "train_v5_17695754495944118688_game_00010",
+          "train_v5_17695754495944118688_game_00008"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0019.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0019.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 20,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_19758664964042892_game_00018",
+          "train_v5_19758664964042892_game_00013",
+          "train_v5_19758664964042892_game_00011",
+          "train_v5_19758664964042892_game_00008",
+          "train_v5_19758664964042892_game_00014",
+          "train_v5_19758664964042892_game_00009",
+          "train_v5_19758664964042892_game_00004",
+          "train_v5_19758664964042892_game_00005",
+          "train_v5_19758664964042892_game_00012",
+          "train_v5_19758664964042892_game_00019",
+          "train_v5_19758664964042892_game_00016",
+          "train_v5_19758664964042892_game_00010",
+          "train_v5_19758664964042892_game_00001",
+          "train_v5_19758664964042892_game_00002",
+          "train_v5_19758664964042892_game_00015",
+          "train_v5_19758664964042892_game_00006"
+        ],
+        "val": [
+          "train_v5_19758664964042892_game_00003",
+          "train_v5_19758664964042892_game_00007"
+        ],
+        "test": [
+          "train_v5_19758664964042892_game_00017",
+          "train_v5_19758664964042892_game_00000"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0020.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0020.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 21,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_12666205025806422413_game_00014",
+          "train_v5_12666205025806422413_game_00018",
+          "train_v5_12666205025806422413_game_00002",
+          "train_v5_12666205025806422413_game_00009",
+          "train_v5_12666205025806422413_game_00008",
+          "train_v5_12666205025806422413_game_00013",
+          "train_v5_12666205025806422413_game_00001",
+          "train_v5_12666205025806422413_game_00003",
+          "train_v5_12666205025806422413_game_00007",
+          "train_v5_12666205025806422413_game_00015",
+          "train_v5_12666205025806422413_game_00004",
+          "train_v5_12666205025806422413_game_00012",
+          "train_v5_12666205025806422413_game_00011",
+          "train_v5_12666205025806422413_game_00010",
+          "train_v5_12666205025806422413_game_00005",
+          "train_v5_12666205025806422413_game_00016"
+        ],
+        "val": [
+          "train_v5_12666205025806422413_game_00000",
+          "train_v5_12666205025806422413_game_00019"
+        ],
+        "test": [
+          "train_v5_12666205025806422413_game_00006",
+          "train_v5_12666205025806422413_game_00017"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0021.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0021.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 22,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_14859807547600205990_game_00016",
+          "train_v5_14859807547600205990_game_00018",
+          "train_v5_14859807547600205990_game_00012",
+          "train_v5_14859807547600205990_game_00019",
+          "train_v5_14859807547600205990_game_00017",
+          "train_v5_14859807547600205990_game_00015",
+          "train_v5_14859807547600205990_game_00000",
+          "train_v5_14859807547600205990_game_00003",
+          "train_v5_14859807547600205990_game_00001",
+          "train_v5_14859807547600205990_game_00008",
+          "train_v5_14859807547600205990_game_00002",
+          "train_v5_14859807547600205990_game_00010",
+          "train_v5_14859807547600205990_game_00011",
+          "train_v5_14859807547600205990_game_00007",
+          "train_v5_14859807547600205990_game_00004",
+          "train_v5_14859807547600205990_game_00014"
+        ],
+        "val": [
+          "train_v5_14859807547600205990_game_00009",
+          "train_v5_14859807547600205990_game_00005"
+        ],
+        "test": [
+          "train_v5_14859807547600205990_game_00006",
+          "train_v5_14859807547600205990_game_00013"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0022.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0022.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 23,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_11753472411591244760_game_00008",
+          "train_v5_11753472411591244760_game_00013",
+          "train_v5_11753472411591244760_game_00003",
+          "train_v5_11753472411591244760_game_00001",
+          "train_v5_11753472411591244760_game_00019",
+          "train_v5_11753472411591244760_game_00010",
+          "train_v5_11753472411591244760_game_00006",
+          "train_v5_11753472411591244760_game_00009",
+          "train_v5_11753472411591244760_game_00007",
+          "train_v5_11753472411591244760_game_00014",
+          "train_v5_11753472411591244760_game_00015",
+          "train_v5_11753472411591244760_game_00002",
+          "train_v5_11753472411591244760_game_00004",
+          "train_v5_11753472411591244760_game_00005",
+          "train_v5_11753472411591244760_game_00016",
+          "train_v5_11753472411591244760_game_00012"
+        ],
+        "val": [
+          "train_v5_11753472411591244760_game_00011",
+          "train_v5_11753472411591244760_game_00018"
+        ],
+        "test": [
+          "train_v5_11753472411591244760_game_00000",
+          "train_v5_11753472411591244760_game_00017"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0023.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0023.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 24,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_499978949348718476_game_00009",
+          "train_v5_499978949348718476_game_00014",
+          "train_v5_499978949348718476_game_00007",
+          "train_v5_499978949348718476_game_00001",
+          "train_v5_499978949348718476_game_00002",
+          "train_v5_499978949348718476_game_00006",
+          "train_v5_499978949348718476_game_00013",
+          "train_v5_499978949348718476_game_00010",
+          "train_v5_499978949348718476_game_00019",
+          "train_v5_499978949348718476_game_00008",
+          "train_v5_499978949348718476_game_00016",
+          "train_v5_499978949348718476_game_00004",
+          "train_v5_499978949348718476_game_00018",
+          "train_v5_499978949348718476_game_00015",
+          "train_v5_499978949348718476_game_00005",
+          "train_v5_499978949348718476_game_00000"
+        ],
+        "val": [
+          "train_v5_499978949348718476_game_00012",
+          "train_v5_499978949348718476_game_00017"
+        ],
+        "test": [
+          "train_v5_499978949348718476_game_00003",
+          "train_v5_499978949348718476_game_00011"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0024.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0024.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 25,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_10114115129353644023_game_00011",
+          "train_v5_10114115129353644023_game_00013",
+          "train_v5_10114115129353644023_game_00000",
+          "train_v5_10114115129353644023_game_00006",
+          "train_v5_10114115129353644023_game_00015",
+          "train_v5_10114115129353644023_game_00017",
+          "train_v5_10114115129353644023_game_00002",
+          "train_v5_10114115129353644023_game_00004",
+          "train_v5_10114115129353644023_game_00014",
+          "train_v5_10114115129353644023_game_00005",
+          "train_v5_10114115129353644023_game_00019",
+          "train_v5_10114115129353644023_game_00012",
+          "train_v5_10114115129353644023_game_00001",
+          "train_v5_10114115129353644023_game_00009",
+          "train_v5_10114115129353644023_game_00003",
+          "train_v5_10114115129353644023_game_00010"
+        ],
+        "val": [
+          "train_v5_10114115129353644023_game_00018",
+          "train_v5_10114115129353644023_game_00007"
+        ],
+        "test": [
+          "train_v5_10114115129353644023_game_00008",
+          "train_v5_10114115129353644023_game_00016"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0025.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0025.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 26,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_12407583287563847670_game_00011",
+          "train_v5_12407583287563847670_game_00017",
+          "train_v5_12407583287563847670_game_00004",
+          "train_v5_12407583287563847670_game_00001",
+          "train_v5_12407583287563847670_game_00015",
+          "train_v5_12407583287563847670_game_00005",
+          "train_v5_12407583287563847670_game_00014",
+          "train_v5_12407583287563847670_game_00003",
+          "train_v5_12407583287563847670_game_00010",
+          "train_v5_12407583287563847670_game_00002",
+          "train_v5_12407583287563847670_game_00008",
+          "train_v5_12407583287563847670_game_00006",
+          "train_v5_12407583287563847670_game_00012",
+          "train_v5_12407583287563847670_game_00018",
+          "train_v5_12407583287563847670_game_00013",
+          "train_v5_12407583287563847670_game_00016"
+        ],
+        "val": [
+          "train_v5_12407583287563847670_game_00019",
+          "train_v5_12407583287563847670_game_00007"
+        ],
+        "test": [
+          "train_v5_12407583287563847670_game_00009",
+          "train_v5_12407583287563847670_game_00000"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0026.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0026.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 27,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_1120481286169890222_game_00013",
+          "train_v5_1120481286169890222_game_00019",
+          "train_v5_1120481286169890222_game_00008",
+          "train_v5_1120481286169890222_game_00002",
+          "train_v5_1120481286169890222_game_00009",
+          "train_v5_1120481286169890222_game_00004",
+          "train_v5_1120481286169890222_game_00018",
+          "train_v5_1120481286169890222_game_00001",
+          "train_v5_1120481286169890222_game_00012",
+          "train_v5_1120481286169890222_game_00000",
+          "train_v5_1120481286169890222_game_00006",
+          "train_v5_1120481286169890222_game_00007",
+          "train_v5_1120481286169890222_game_00015",
+          "train_v5_1120481286169890222_game_00014",
+          "train_v5_1120481286169890222_game_00005",
+          "train_v5_1120481286169890222_game_00010"
+        ],
+        "val": [
+          "train_v5_1120481286169890222_game_00017",
+          "train_v5_1120481286169890222_game_00016"
+        ],
+        "test": [
+          "train_v5_1120481286169890222_game_00003",
+          "train_v5_1120481286169890222_game_00011"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0027.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0027.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 28,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_3982529406793723264_game_00015",
+          "train_v5_3982529406793723264_game_00010",
+          "train_v5_3982529406793723264_game_00000",
+          "train_v5_3982529406793723264_game_00018",
+          "train_v5_3982529406793723264_game_00008",
+          "train_v5_3982529406793723264_game_00001",
+          "train_v5_3982529406793723264_game_00012",
+          "train_v5_3982529406793723264_game_00003",
+          "train_v5_3982529406793723264_game_00019",
+          "train_v5_3982529406793723264_game_00006",
+          "train_v5_3982529406793723264_game_00017",
+          "train_v5_3982529406793723264_game_00014",
+          "train_v5_3982529406793723264_game_00013",
+          "train_v5_3982529406793723264_game_00005",
+          "train_v5_3982529406793723264_game_00007",
+          "train_v5_3982529406793723264_game_00009"
+        ],
+        "val": [
+          "train_v5_3982529406793723264_game_00016",
+          "train_v5_3982529406793723264_game_00011"
+        ],
+        "test": [
+          "train_v5_3982529406793723264_game_00004",
+          "train_v5_3982529406793723264_game_00002"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0028.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0028.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 29,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_8717300616535899893_game_00006",
+          "train_v5_8717300616535899893_game_00011",
+          "train_v5_8717300616535899893_game_00013",
+          "train_v5_8717300616535899893_game_00001",
+          "train_v5_8717300616535899893_game_00018",
+          "train_v5_8717300616535899893_game_00003",
+          "train_v5_8717300616535899893_game_00016",
+          "train_v5_8717300616535899893_game_00002",
+          "train_v5_8717300616535899893_game_00019",
+          "train_v5_8717300616535899893_game_00012",
+          "train_v5_8717300616535899893_game_00017",
+          "train_v5_8717300616535899893_game_00000",
+          "train_v5_8717300616535899893_game_00009",
+          "train_v5_8717300616535899893_game_00015",
+          "train_v5_8717300616535899893_game_00010",
+          "train_v5_8717300616535899893_game_00008"
+        ],
+        "val": [
+          "train_v5_8717300616535899893_game_00005",
+          "train_v5_8717300616535899893_game_00007"
+        ],
+        "test": [
+          "train_v5_8717300616535899893_game_00004",
+          "train_v5_8717300616535899893_game_00014"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0029.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0029.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 30,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_8626829344899343811_game_00013",
+          "train_v5_8626829344899343811_game_00015",
+          "train_v5_8626829344899343811_game_00019",
+          "train_v5_8626829344899343811_game_00014",
+          "train_v5_8626829344899343811_game_00012",
+          "train_v5_8626829344899343811_game_00004",
+          "train_v5_8626829344899343811_game_00002",
+          "train_v5_8626829344899343811_game_00016",
+          "train_v5_8626829344899343811_game_00010",
+          "train_v5_8626829344899343811_game_00018",
+          "train_v5_8626829344899343811_game_00006",
+          "train_v5_8626829344899343811_game_00005",
+          "train_v5_8626829344899343811_game_00001",
+          "train_v5_8626829344899343811_game_00003",
+          "train_v5_8626829344899343811_game_00011",
+          "train_v5_8626829344899343811_game_00000"
+        ],
+        "val": [
+          "train_v5_8626829344899343811_game_00009",
+          "train_v5_8626829344899343811_game_00008"
+        ],
+        "test": [
+          "train_v5_8626829344899343811_game_00007",
+          "train_v5_8626829344899343811_game_00017"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0030.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0030.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 31,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_12677341097019495472_game_00014",
+          "train_v5_12677341097019495472_game_00011",
+          "train_v5_12677341097019495472_game_00017",
+          "train_v5_12677341097019495472_game_00005",
+          "train_v5_12677341097019495472_game_00007",
+          "train_v5_12677341097019495472_game_00006",
+          "train_v5_12677341097019495472_game_00018",
+          "train_v5_12677341097019495472_game_00019",
+          "train_v5_12677341097019495472_game_00008",
+          "train_v5_12677341097019495472_game_00002",
+          "train_v5_12677341097019495472_game_00001",
+          "train_v5_12677341097019495472_game_00016",
+          "train_v5_12677341097019495472_game_00012",
+          "train_v5_12677341097019495472_game_00013",
+          "train_v5_12677341097019495472_game_00000",
+          "train_v5_12677341097019495472_game_00010"
+        ],
+        "val": [
+          "train_v5_12677341097019495472_game_00015",
+          "train_v5_12677341097019495472_game_00004"
+        ],
+        "test": [
+          "train_v5_12677341097019495472_game_00003",
+          "train_v5_12677341097019495472_game_00009"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0031.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0031.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 32,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_16252707884512306370_game_00019",
+          "train_v5_16252707884512306370_game_00008",
+          "train_v5_16252707884512306370_game_00016",
+          "train_v5_16252707884512306370_game_00005",
+          "train_v5_16252707884512306370_game_00003",
+          "train_v5_16252707884512306370_game_00013",
+          "train_v5_16252707884512306370_game_00009",
+          "train_v5_16252707884512306370_game_00007",
+          "train_v5_16252707884512306370_game_00011",
+          "train_v5_16252707884512306370_game_00006",
+          "train_v5_16252707884512306370_game_00014",
+          "train_v5_16252707884512306370_game_00015",
+          "train_v5_16252707884512306370_game_00012",
+          "train_v5_16252707884512306370_game_00018",
+          "train_v5_16252707884512306370_game_00001",
+          "train_v5_16252707884512306370_game_00017"
+        ],
+        "val": [
+          "train_v5_16252707884512306370_game_00002",
+          "train_v5_16252707884512306370_game_00004"
+        ],
+        "test": [
+          "train_v5_16252707884512306370_game_00010",
+          "train_v5_16252707884512306370_game_00000"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0032.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0032.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 33,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_17365478312379223591_game_00000",
+          "train_v5_17365478312379223591_game_00001",
+          "train_v5_17365478312379223591_game_00013",
+          "train_v5_17365478312379223591_game_00011",
+          "train_v5_17365478312379223591_game_00007",
+          "train_v5_17365478312379223591_game_00009",
+          "train_v5_17365478312379223591_game_00019",
+          "train_v5_17365478312379223591_game_00017",
+          "train_v5_17365478312379223591_game_00018",
+          "train_v5_17365478312379223591_game_00014",
+          "train_v5_17365478312379223591_game_00003",
+          "train_v5_17365478312379223591_game_00002",
+          "train_v5_17365478312379223591_game_00016",
+          "train_v5_17365478312379223591_game_00015",
+          "train_v5_17365478312379223591_game_00004",
+          "train_v5_17365478312379223591_game_00010"
+        ],
+        "val": [
+          "train_v5_17365478312379223591_game_00006",
+          "train_v5_17365478312379223591_game_00012"
+        ],
+        "test": [
+          "train_v5_17365478312379223591_game_00008",
+          "train_v5_17365478312379223591_game_00005"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0033.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0033.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 34,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_4177693952626707881_game_00000",
+          "train_v5_4177693952626707881_game_00008",
+          "train_v5_4177693952626707881_game_00018",
+          "train_v5_4177693952626707881_game_00010",
+          "train_v5_4177693952626707881_game_00009",
+          "train_v5_4177693952626707881_game_00003",
+          "train_v5_4177693952626707881_game_00014",
+          "train_v5_4177693952626707881_game_00002",
+          "train_v5_4177693952626707881_game_00011",
+          "train_v5_4177693952626707881_game_00006",
+          "train_v5_4177693952626707881_game_00005",
+          "train_v5_4177693952626707881_game_00013",
+          "train_v5_4177693952626707881_game_00001",
+          "train_v5_4177693952626707881_game_00004",
+          "train_v5_4177693952626707881_game_00016",
+          "train_v5_4177693952626707881_game_00017"
+        ],
+        "val": [
+          "train_v5_4177693952626707881_game_00019",
+          "train_v5_4177693952626707881_game_00015"
+        ],
+        "test": [
+          "train_v5_4177693952626707881_game_00007",
+          "train_v5_4177693952626707881_game_00012"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0034.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0034.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 35,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_6887191108719419099_game_00000",
+          "train_v5_6887191108719419099_game_00001",
+          "train_v5_6887191108719419099_game_00006",
+          "train_v5_6887191108719419099_game_00016",
+          "train_v5_6887191108719419099_game_00013",
+          "train_v5_6887191108719419099_game_00012",
+          "train_v5_6887191108719419099_game_00017",
+          "train_v5_6887191108719419099_game_00009",
+          "train_v5_6887191108719419099_game_00010",
+          "train_v5_6887191108719419099_game_00004",
+          "train_v5_6887191108719419099_game_00005",
+          "train_v5_6887191108719419099_game_00011",
+          "train_v5_6887191108719419099_game_00003",
+          "train_v5_6887191108719419099_game_00019",
+          "train_v5_6887191108719419099_game_00002",
+          "train_v5_6887191108719419099_game_00014"
+        ],
+        "val": [
+          "train_v5_6887191108719419099_game_00007",
+          "train_v5_6887191108719419099_game_00015"
+        ],
+        "test": [
+          "train_v5_6887191108719419099_game_00018",
+          "train_v5_6887191108719419099_game_00008"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0035.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0035.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 36,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_17663641568196559735_game_00005",
+          "train_v5_17663641568196559735_game_00003",
+          "train_v5_17663641568196559735_game_00019",
+          "train_v5_17663641568196559735_game_00007",
+          "train_v5_17663641568196559735_game_00017",
+          "train_v5_17663641568196559735_game_00002",
+          "train_v5_17663641568196559735_game_00000",
+          "train_v5_17663641568196559735_game_00014",
+          "train_v5_17663641568196559735_game_00004",
+          "train_v5_17663641568196559735_game_00010",
+          "train_v5_17663641568196559735_game_00001",
+          "train_v5_17663641568196559735_game_00015",
+          "train_v5_17663641568196559735_game_00012",
+          "train_v5_17663641568196559735_game_00006",
+          "train_v5_17663641568196559735_game_00008",
+          "train_v5_17663641568196559735_game_00011"
+        ],
+        "val": [
+          "train_v5_17663641568196559735_game_00018",
+          "train_v5_17663641568196559735_game_00009"
+        ],
+        "test": [
+          "train_v5_17663641568196559735_game_00013",
+          "train_v5_17663641568196559735_game_00016"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0036.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0036.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 37,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_11661994530620260226_game_00015",
+          "train_v5_11661994530620260226_game_00010",
+          "train_v5_11661994530620260226_game_00016",
+          "train_v5_11661994530620260226_game_00000",
+          "train_v5_11661994530620260226_game_00018",
+          "train_v5_11661994530620260226_game_00007",
+          "train_v5_11661994530620260226_game_00009",
+          "train_v5_11661994530620260226_game_00001",
+          "train_v5_11661994530620260226_game_00005",
+          "train_v5_11661994530620260226_game_00017",
+          "train_v5_11661994530620260226_game_00008",
+          "train_v5_11661994530620260226_game_00013",
+          "train_v5_11661994530620260226_game_00002",
+          "train_v5_11661994530620260226_game_00003",
+          "train_v5_11661994530620260226_game_00006",
+          "train_v5_11661994530620260226_game_00012"
+        ],
+        "val": [
+          "train_v5_11661994530620260226_game_00019",
+          "train_v5_11661994530620260226_game_00004"
+        ],
+        "test": [
+          "train_v5_11661994530620260226_game_00014",
+          "train_v5_11661994530620260226_game_00011"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0037.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0037.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 38,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_10447051748189820536_game_00005",
+          "train_v5_10447051748189820536_game_00009",
+          "train_v5_10447051748189820536_game_00011",
+          "train_v5_10447051748189820536_game_00015",
+          "train_v5_10447051748189820536_game_00008",
+          "train_v5_10447051748189820536_game_00002",
+          "train_v5_10447051748189820536_game_00006",
+          "train_v5_10447051748189820536_game_00013",
+          "train_v5_10447051748189820536_game_00019",
+          "train_v5_10447051748189820536_game_00000",
+          "train_v5_10447051748189820536_game_00017",
+          "train_v5_10447051748189820536_game_00016",
+          "train_v5_10447051748189820536_game_00004",
+          "train_v5_10447051748189820536_game_00012",
+          "train_v5_10447051748189820536_game_00018",
+          "train_v5_10447051748189820536_game_00007"
+        ],
+        "val": [
+          "train_v5_10447051748189820536_game_00014",
+          "train_v5_10447051748189820536_game_00001"
+        ],
+        "test": [
+          "train_v5_10447051748189820536_game_00003",
+          "train_v5_10447051748189820536_game_00010"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0038.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0038.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 39,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_15382404151824048695_game_00011",
+          "train_v5_15382404151824048695_game_00013",
+          "train_v5_15382404151824048695_game_00007",
+          "train_v5_15382404151824048695_game_00004",
+          "train_v5_15382404151824048695_game_00019",
+          "train_v5_15382404151824048695_game_00017",
+          "train_v5_15382404151824048695_game_00008",
+          "train_v5_15382404151824048695_game_00005",
+          "train_v5_15382404151824048695_game_00012",
+          "train_v5_15382404151824048695_game_00009",
+          "train_v5_15382404151824048695_game_00015",
+          "train_v5_15382404151824048695_game_00010",
+          "train_v5_15382404151824048695_game_00006",
+          "train_v5_15382404151824048695_game_00018",
+          "train_v5_15382404151824048695_game_00003",
+          "train_v5_15382404151824048695_game_00002"
+        ],
+        "val": [
+          "train_v5_15382404151824048695_game_00001",
+          "train_v5_15382404151824048695_game_00016"
+        ],
+        "test": [
+          "train_v5_15382404151824048695_game_00014",
+          "train_v5_15382404151824048695_game_00000"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0039.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0039.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 40,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_15139335423399856908_game_00017",
+          "train_v5_15139335423399856908_game_00010",
+          "train_v5_15139335423399856908_game_00003",
+          "train_v5_15139335423399856908_game_00001",
+          "train_v5_15139335423399856908_game_00005",
+          "train_v5_15139335423399856908_game_00014",
+          "train_v5_15139335423399856908_game_00004",
+          "train_v5_15139335423399856908_game_00016",
+          "train_v5_15139335423399856908_game_00006",
+          "train_v5_15139335423399856908_game_00002",
+          "train_v5_15139335423399856908_game_00015",
+          "train_v5_15139335423399856908_game_00013",
+          "train_v5_15139335423399856908_game_00007",
+          "train_v5_15139335423399856908_game_00018",
+          "train_v5_15139335423399856908_game_00012",
+          "train_v5_15139335423399856908_game_00011"
+        ],
+        "val": [
+          "train_v5_15139335423399856908_game_00009",
+          "train_v5_15139335423399856908_game_00019"
+        ],
+        "test": [
+          "train_v5_15139335423399856908_game_00000",
+          "train_v5_15139335423399856908_game_00008"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0040.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0040.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 41,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_11485473342226026015_game_00005",
+          "train_v5_11485473342226026015_game_00017",
+          "train_v5_11485473342226026015_game_00014",
+          "train_v5_11485473342226026015_game_00007",
+          "train_v5_11485473342226026015_game_00004",
+          "train_v5_11485473342226026015_game_00009",
+          "train_v5_11485473342226026015_game_00016",
+          "train_v5_11485473342226026015_game_00003",
+          "train_v5_11485473342226026015_game_00013",
+          "train_v5_11485473342226026015_game_00011",
+          "train_v5_11485473342226026015_game_00006",
+          "train_v5_11485473342226026015_game_00018",
+          "train_v5_11485473342226026015_game_00015",
+          "train_v5_11485473342226026015_game_00010",
+          "train_v5_11485473342226026015_game_00001",
+          "train_v5_11485473342226026015_game_00002"
+        ],
+        "val": [
+          "train_v5_11485473342226026015_game_00008",
+          "train_v5_11485473342226026015_game_00019"
+        ],
+        "test": [
+          "train_v5_11485473342226026015_game_00000",
+          "train_v5_11485473342226026015_game_00012"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0041.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0041.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 42,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_1789430043174946905_game_00014",
+          "train_v5_1789430043174946905_game_00002",
+          "train_v5_1789430043174946905_game_00001",
+          "train_v5_1789430043174946905_game_00012",
+          "train_v5_1789430043174946905_game_00000",
+          "train_v5_1789430043174946905_game_00007",
+          "train_v5_1789430043174946905_game_00004",
+          "train_v5_1789430043174946905_game_00003",
+          "train_v5_1789430043174946905_game_00017",
+          "train_v5_1789430043174946905_game_00008",
+          "train_v5_1789430043174946905_game_00010",
+          "train_v5_1789430043174946905_game_00019",
+          "train_v5_1789430043174946905_game_00009",
+          "train_v5_1789430043174946905_game_00006",
+          "train_v5_1789430043174946905_game_00013",
+          "train_v5_1789430043174946905_game_00015"
+        ],
+        "val": [
+          "train_v5_1789430043174946905_game_00005",
+          "train_v5_1789430043174946905_game_00011"
+        ],
+        "test": [
+          "train_v5_1789430043174946905_game_00018",
+          "train_v5_1789430043174946905_game_00016"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0042.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0042.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 43,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_11501096879310116524_game_00000",
+          "train_v5_11501096879310116524_game_00009",
+          "train_v5_11501096879310116524_game_00004",
+          "train_v5_11501096879310116524_game_00011",
+          "train_v5_11501096879310116524_game_00008",
+          "train_v5_11501096879310116524_game_00015",
+          "train_v5_11501096879310116524_game_00006",
+          "train_v5_11501096879310116524_game_00019",
+          "train_v5_11501096879310116524_game_00010",
+          "train_v5_11501096879310116524_game_00016",
+          "train_v5_11501096879310116524_game_00012",
+          "train_v5_11501096879310116524_game_00018",
+          "train_v5_11501096879310116524_game_00007",
+          "train_v5_11501096879310116524_game_00017",
+          "train_v5_11501096879310116524_game_00013",
+          "train_v5_11501096879310116524_game_00002"
+        ],
+        "val": [
+          "train_v5_11501096879310116524_game_00005",
+          "train_v5_11501096879310116524_game_00003"
+        ],
+        "test": [
+          "train_v5_11501096879310116524_game_00001",
+          "train_v5_11501096879310116524_game_00014"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0043.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0043.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 44,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_2489572067063127503_game_00011",
+          "train_v5_2489572067063127503_game_00017",
+          "train_v5_2489572067063127503_game_00006",
+          "train_v5_2489572067063127503_game_00003",
+          "train_v5_2489572067063127503_game_00002",
+          "train_v5_2489572067063127503_game_00013",
+          "train_v5_2489572067063127503_game_00005",
+          "train_v5_2489572067063127503_game_00004",
+          "train_v5_2489572067063127503_game_00009",
+          "train_v5_2489572067063127503_game_00018",
+          "train_v5_2489572067063127503_game_00014",
+          "train_v5_2489572067063127503_game_00012",
+          "train_v5_2489572067063127503_game_00019",
+          "train_v5_2489572067063127503_game_00015",
+          "train_v5_2489572067063127503_game_00016",
+          "train_v5_2489572067063127503_game_00001"
+        ],
+        "val": [
+          "train_v5_2489572067063127503_game_00010",
+          "train_v5_2489572067063127503_game_00007"
+        ],
+        "test": [
+          "train_v5_2489572067063127503_game_00000",
+          "train_v5_2489572067063127503_game_00008"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0044.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0044.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 45,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_6046827180401318427_game_00015",
+          "train_v5_6046827180401318427_game_00005",
+          "train_v5_6046827180401318427_game_00002",
+          "train_v5_6046827180401318427_game_00012",
+          "train_v5_6046827180401318427_game_00004",
+          "train_v5_6046827180401318427_game_00008",
+          "train_v5_6046827180401318427_game_00013",
+          "train_v5_6046827180401318427_game_00017",
+          "train_v5_6046827180401318427_game_00016",
+          "train_v5_6046827180401318427_game_00007",
+          "train_v5_6046827180401318427_game_00019",
+          "train_v5_6046827180401318427_game_00018",
+          "train_v5_6046827180401318427_game_00014",
+          "train_v5_6046827180401318427_game_00001",
+          "train_v5_6046827180401318427_game_00010",
+          "train_v5_6046827180401318427_game_00000"
+        ],
+        "val": [
+          "train_v5_6046827180401318427_game_00009",
+          "train_v5_6046827180401318427_game_00011"
+        ],
+        "test": [
+          "train_v5_6046827180401318427_game_00006",
+          "train_v5_6046827180401318427_game_00003"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0045.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0045.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 46,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_11538219209672759786_game_00018",
+          "train_v5_11538219209672759786_game_00004",
+          "train_v5_11538219209672759786_game_00016",
+          "train_v5_11538219209672759786_game_00003",
+          "train_v5_11538219209672759786_game_00019",
+          "train_v5_11538219209672759786_game_00013",
+          "train_v5_11538219209672759786_game_00001",
+          "train_v5_11538219209672759786_game_00005",
+          "train_v5_11538219209672759786_game_00015",
+          "train_v5_11538219209672759786_game_00017",
+          "train_v5_11538219209672759786_game_00006",
+          "train_v5_11538219209672759786_game_00002",
+          "train_v5_11538219209672759786_game_00010",
+          "train_v5_11538219209672759786_game_00000",
+          "train_v5_11538219209672759786_game_00012",
+          "train_v5_11538219209672759786_game_00011"
+        ],
+        "val": [
+          "train_v5_11538219209672759786_game_00007",
+          "train_v5_11538219209672759786_game_00014"
+        ],
+        "test": [
+          "train_v5_11538219209672759786_game_00008",
+          "train_v5_11538219209672759786_game_00009"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0046.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0046.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 47,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_16631994820601363943_game_00014",
+          "train_v5_16631994820601363943_game_00009",
+          "train_v5_16631994820601363943_game_00015",
+          "train_v5_16631994820601363943_game_00008",
+          "train_v5_16631994820601363943_game_00003",
+          "train_v5_16631994820601363943_game_00004",
+          "train_v5_16631994820601363943_game_00005",
+          "train_v5_16631994820601363943_game_00013",
+          "train_v5_16631994820601363943_game_00011",
+          "train_v5_16631994820601363943_game_00016",
+          "train_v5_16631994820601363943_game_00002",
+          "train_v5_16631994820601363943_game_00012",
+          "train_v5_16631994820601363943_game_00017",
+          "train_v5_16631994820601363943_game_00000",
+          "train_v5_16631994820601363943_game_00019",
+          "train_v5_16631994820601363943_game_00018"
+        ],
+        "val": [
+          "train_v5_16631994820601363943_game_00010",
+          "train_v5_16631994820601363943_game_00006"
+        ],
+        "test": [
+          "train_v5_16631994820601363943_game_00001",
+          "train_v5_16631994820601363943_game_00007"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0047.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0047.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 48,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_15233982373196237524_game_00019",
+          "train_v5_15233982373196237524_game_00004",
+          "train_v5_15233982373196237524_game_00001",
+          "train_v5_15233982373196237524_game_00015",
+          "train_v5_15233982373196237524_game_00017",
+          "train_v5_15233982373196237524_game_00011",
+          "train_v5_15233982373196237524_game_00006",
+          "train_v5_15233982373196237524_game_00008",
+          "train_v5_15233982373196237524_game_00012",
+          "train_v5_15233982373196237524_game_00000",
+          "train_v5_15233982373196237524_game_00014",
+          "train_v5_15233982373196237524_game_00007",
+          "train_v5_15233982373196237524_game_00005",
+          "train_v5_15233982373196237524_game_00018",
+          "train_v5_15233982373196237524_game_00009",
+          "train_v5_15233982373196237524_game_00002"
+        ],
+        "val": [
+          "train_v5_15233982373196237524_game_00016",
+          "train_v5_15233982373196237524_game_00013"
+        ],
+        "test": [
+          "train_v5_15233982373196237524_game_00010",
+          "train_v5_15233982373196237524_game_00003"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0048.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0048.jsonl"
+    },
+    {
+      "contract": {
+        "rules_version": "liars_bar_research_v2",
+        "observation_version": "public_history_count_profile_v5",
+        "teacher_version": "calibrated_posterior_continuation_v5",
+        "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+        "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+      },
+      "batch_id": 49,
+      "num_samples": 200,
+      "num_belief_samples": 200,
+      "num_games": 20,
+      "game_splits": {
+        "train": [
+          "train_v5_2633589271318024079_game_00016",
+          "train_v5_2633589271318024079_game_00000",
+          "train_v5_2633589271318024079_game_00014",
+          "train_v5_2633589271318024079_game_00009",
+          "train_v5_2633589271318024079_game_00002",
+          "train_v5_2633589271318024079_game_00015",
+          "train_v5_2633589271318024079_game_00017",
+          "train_v5_2633589271318024079_game_00008",
+          "train_v5_2633589271318024079_game_00006",
+          "train_v5_2633589271318024079_game_00013",
+          "train_v5_2633589271318024079_game_00001",
+          "train_v5_2633589271318024079_game_00019",
+          "train_v5_2633589271318024079_game_00005",
+          "train_v5_2633589271318024079_game_00007",
+          "train_v5_2633589271318024079_game_00012",
+          "train_v5_2633589271318024079_game_00004"
+        ],
+        "val": [
+          "train_v5_2633589271318024079_game_00010",
+          "train_v5_2633589271318024079_game_00003"
+        ],
+        "test": [
+          "train_v5_2633589271318024079_game_00018",
+          "train_v5_2633589271318024079_game_00011"
+        ]
+      },
+      "samples_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/samples_0049.jsonl",
+      "replays_path": "/home/rxhgg/liars agent/liars-agent/outputs/runs/adaptive_v5_20261130/dataset/batches/replays_0049.jsonl"
+    }
+  ],
+  "teacher": "calibrated_posterior_continuation_v5"
+}

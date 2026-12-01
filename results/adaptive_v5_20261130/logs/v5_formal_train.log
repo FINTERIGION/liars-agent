@@ -1,0 +1,113 @@
+[2026-11-30T15:51:11Z] Formal adaptive_v5 training started: sft -> rl
+[2026-11-30T15:51:11Z] Starting stage: sft
+[transformers] PyTorch was not found. Models won't be available and only tokenizers, configuration and file/data utilities can be used.
+{
+  "output_dir": "/home/nanobot/.nanobot/workspace/liars-agent/outputs/runs/adaptive_v5_20261130",
+  "stages": {
+    "data": "complete",
+    "estimate": "complete",
+    "estimate_trial": "complete",
+    "preflight": "complete",
+    "sft_trial": "trial_complete",
+    "sft": "complete"
+  },
+  "real_experiments": "pending"
+}
+[2026-11-30T20:06:54Z] Completed stage: sft
+[2026-11-30T20:06:54Z] Starting stage: rl
+[transformers] PyTorch was not found. Models won't be available and only tokenizers, configuration and file/data utilities can be used.
+[RL step 001/80] win= 40.0% datums=269 fb= 0.0% chal_hit=0.6786 tr_ch=8/11 clr=10 spent=$1442.89
+[RL step 002/80] win= 15.0% datums=288 fb= 0.0% chal_hit=0.8088 tr_ch=38/48 clr=9 spent=$1444.59
+[RL step 003/80] win= 35.0% datums=340 fb= 0.0% chal_hit=0.6579 tr_ch=9/16 clr=22 spent=$1446.57
+[RL step 004/80] win= 15.0% datums=367 fb= 0.0% chal_hit=0.617 tr_ch=19/28 clr=14 spent=$1449.07
+[RL step 005/80] win= 20.0% datums=285 fb= 0.0% chal_hit=0.6444 tr_ch=14/19 clr=17 spent=$1450.55
+[RL step 006/80] win= 40.0% datums=360 fb= 0.0% chal_hit=0.6066 tr_ch=24/33 clr=12 spent=$1452.62
+[RL step 007/80] win= 70.0% datums=334 fb= 0.0% chal_hit=0.6494 tr_ch=33/48 clr=10 spent=$1454.40
+[RL step 008/80] win= 15.0% datums=403 fb= 0.0% chal_hit=0.5789 tr_ch=10/24 clr=14 spent=$1457.16
+[RL step 009/80] win= 50.0% datums=333 fb= 0.0% chal_hit=0.5909 tr_ch=16/28 clr=6 spent=$1458.94
+[RL step 010/80] win= 35.0% val_win= 33.3% val_tr_ch=84 val_brier=0.2111 val_auc=0.712 datums=446 fb= 0.0% chal_hit=0.6518 tr_ch=43/63 clr=4 spent=$1461.99
+[RL step 011/80] win= 40.0% datums=382 fb= 0.0% chal_hit=0.6463 tr_ch=28/40 clr=7 spent=$1464.16
+[RL step 012/80] win= 40.0% datums=310 fb= 0.0% chal_hit=0.5077 tr_ch=11/33 clr=4 spent=$1465.77
+[RL step 013/80] win= 55.0% datums=384 fb= 0.0% chal_hit=0.5287 tr_ch=19/37 clr=4 spent=$1468.04
+[RL step 014/80] win= 10.0% datums=261 fb= 0.0% chal_hit=0.6301 tr_ch=30/47 clr=1 spent=$1469.52
+[RL step 015/80] win= 45.0% datums=378 fb= 0.0% chal_hit=0.5526 tr_ch=24/41 clr=3 spent=$1471.76
+[RL step 016/80] win= 35.0% datums=443 fb= 0.0% chal_hit=0.6216 tr_ch=40/60 clr=2 spent=$1474.50
+[RL step 017/80] win= 40.0% datums=190 fb= 0.0% chal_hit=0.7368 tr_ch=17/23 clr=1 spent=$1475.48
+[RL step 018/80] win= 15.0% datums=254 fb= 0.0% chal_hit=0.4889 tr_ch=14/17 clr=1 spent=$1477.20
+[RL step 019/80] win= 40.0% datums=300 fb= 0.0% chal_hit=0.6375 tr_ch=26/34 clr=1 spent=$1479.07
+[RL step 020/80] win= 10.0% val_win= 41.7% val_tr_ch=83 val_brier=0.2073 val_auc=0.730 datums=383 fb= 0.0% chal_hit=0.6296 tr_ch=43/61 clr=0 spent=$1481.71
+[RL step 021/80] win= 55.0% datums=450 fb= 0.0% chal_hit=0.6421 tr_ch=29/52 clr=2 spent=$1484.50
+[RL step 022/80] win= 60.0% datums=363 fb= 0.0% chal_hit=0.575 tr_ch=16/33 clr=1 spent=$1486.56
+[RL step 023/80] win= 10.0% datums=299 fb= 0.0% chal_hit=0.5753 tr_ch=24/38 clr=1 spent=$1488.38
+[RL step 024/80] win= 50.0% datums=351 fb= 0.0% chal_hit=0.7373 tr_ch=48/73 clr=1 spent=$1490.16
+[RL step 025/80] win= 50.0% datums=455 fb= 0.0% chal_hit=0.6796 tr_ch=41/58 clr=2 spent=$1492.72
+[RL step 026/80] win= 55.0% datums=332 fb= 0.0% chal_hit=0.5455 tr_ch=16/32 clr=0 spent=$1494.51
+[RL step 027/80] win= 45.0% datums=336 fb= 0.0% chal_hit=0.4375 tr_ch=27/41 clr=0 spent=$1496.36
+[RL step 028/80] win= 30.0% datums=405 fb= 0.0% chal_hit=0.6316 tr_ch=41/57 clr=1 spent=$1498.84
+[RL step 029/80] win=  5.0% datums=352 fb= 0.0% chal_hit=0.4722 tr_ch=20/37 clr=0 spent=$1500.93
+[RL step 030/80] win= 35.0% val_win= 41.7% val_tr_ch=81 val_brier=0.2046 val_auc=0.743 datums=419 fb= 0.0% chal_hit=0.5269 tr_ch=25/41 clr=0 spent=$1504.10
+[RL step 031/80] win= 45.0% datums=275 fb= 0.0% chal_hit=0.5147 tr_ch=23/32 clr=1 spent=$1505.63
+[RL step 032/80] win= 30.0% datums=331 fb= 0.0% chal_hit=0.6129 tr_ch=36/50 clr=0 spent=$1507.34
+[RL step 033/80] win= 70.0% datums=375 fb= 0.0% chal_hit=0.5872 tr_ch=42/70 clr=2 spent=$1509.49
+[RL step 034/80] win= 30.0% datums=372 fb= 0.0% chal_hit=0.7236 tr_ch=66/90 clr=0 spent=$1511.76
+[RL step 035/80] win= 35.0% datums=386 fb= 0.0% chal_hit=0.6162 tr_ch=23/41 clr=1 spent=$1514.08
+[RL step 036/80] win= 65.0% datums=440 fb= 0.0% chal_hit=0.6639 tr_ch=48/71 clr=0 spent=$1516.51
+[RL step 037/80] win=  5.0% datums=321 fb= 0.0% chal_hit=0.4731 tr_ch=23/47 clr=0 spent=$1518.29
+[RL step 038/80] win= 50.0% datums=389 fb= 0.0% chal_hit=0.6832 tr_ch=34/57 clr=0 spent=$1520.58
+[RL step 039/80] win= 50.0% datums=226 fb= 0.0% chal_hit=0.5682 tr_ch=12/22 clr=0 spent=$1521.69
+[RL step 040/80] win= 35.0% val_win= 37.5% val_tr_ch=92 val_brier=0.2033 val_auc=0.731 datums=317 fb= 0.0% chal_hit=0.5481 tr_ch=36/57 clr=0 spent=$1523.72
+[RL step 041/80] win= 40.0% datums=327 fb= 0.0% chal_hit=0.5 tr_ch=15/37 clr=0 spent=$1525.61
+[RL step 042/80] win= 45.0% datums=254 fb= 0.0% chal_hit=0.6579 tr_ch=33/45 clr=1 spent=$1526.92
+[RL step 043/80] win= 65.0% datums=410 fb= 0.0% chal_hit=0.6724 tr_ch=66/82 clr=0 spent=$1529.33
+[RL step 044/80] win= 35.0% datums=276 fb= 0.0% chal_hit=0.5915 tr_ch=26/51 clr=0 spent=$1530.92
+[RL step 045/80] win= 25.0% datums=415 fb= 0.0% chal_hit=0.5902 tr_ch=52/90 clr=0 spent=$1533.58
+[RL step 046/80] win= 30.0% datums=407 fb= 0.0% chal_hit=0.4957 tr_ch=31/63 clr=0 spent=$1535.94
+[RL step 047/80] win= 30.0% datums=217 fb= 0.0% chal_hit=0.6923 tr_ch=30/41 clr=0 spent=$1537.04
+[RL step 048/80] win= 30.0% datums=511 fb= 0.0% chal_hit=0.5476 tr_ch=51/84 clr=0 spent=$1540.37
+[RL step 049/80] win= 30.0% datums=326 fb= 0.0% chal_hit=0.6783 tr_ch=55/79 clr=0 spent=$1542.03
+[RL step 050/80] win= 20.0% val_win= 37.5% val_tr_ch=97 val_brier=0.2051 val_auc=0.719 datums=403 fb= 0.0% chal_hit=0.5547 tr_ch=57/95 clr=0 spent=$1544.79
+[RL step 051/80] win= 45.0% datums=400 fb= 0.0% chal_hit=0.5758 tr_ch=33/58 clr=0 spent=$1547.35
+[RL step 052/80] win= 75.0% datums=350 fb= 0.0% chal_hit=0.6491 tr_ch=48/81 clr=0 spent=$1549.34
+[RL step 053/80] win= 40.0% datums=414 fb= 0.0% chal_hit=0.6 tr_ch=36/59 clr=0 spent=$1551.62
+[RL step 054/80] win= 55.0% datums=456 fb= 0.0% chal_hit=0.5763 tr_ch=40/66 clr=1 spent=$1554.26
+[RL step 055/80] win= 20.0% datums=399 fb= 0.0% chal_hit=0.5464 tr_ch=33/68 clr=0 spent=$1556.46
+[RL step 056/80] win= 35.0% datums=203 fb= 0.0% chal_hit=0.5932 tr_ch=20/32 clr=0 spent=$1557.68
+[RL step 057/80] win= 25.0% datums=266 fb= 0.0% chal_hit=0.4605 tr_ch=25/56 clr=1 spent=$1559.25
+[RL step 058/80] win= 20.0% datums=458 fb= 0.0% chal_hit=0.5846 tr_ch=47/81 clr=1 spent=$1561.99
+[RL step 059/80] win= 10.0% datums=278 fb= 0.0% chal_hit=0.3733 tr_ch=9/37 clr=1 spent=$1563.39
+[RL step 060/80] win= 20.0% val_win= 33.3% val_tr_ch=95 val_brier=0.2049 val_auc=0.729 datums=258 fb= 0.0% chal_hit=0.2581 tr_ch=9/42 clr=0 spent=$1565.22
+[RL step 061/80] win= 30.0% datums=333 fb= 0.0% chal_hit=0.4301 tr_ch=25/58 clr=1 spent=$1567.13
+[RL step 062/80] win= 15.0% datums=354 fb= 0.0% chal_hit=0.5596 tr_ch=39/73 clr=1 spent=$1569.01
+[RL step 063/80] win= 65.0% datums=390 fb= 0.0% chal_hit=0.6738 tr_ch=64/90 clr=1 spent=$1571.12
+[RL step 064/80] win= 35.0% datums=330 fb= 0.0% chal_hit=0.6161 tr_ch=50/79 clr=1 spent=$1572.88
+[RL step 065/80] win= 20.0% datums=235 fb= 0.0% chal_hit=0.5211 tr_ch=27/44 clr=1 spent=$1574.13
+[RL step 066/80] win=  0.0% datums=293 fb= 0.0% chal_hit=0.4831 tr_ch=28/60 clr=1 spent=$1575.83
+[RL step 067/80] win= 40.0% datums=398 fb= 0.0% chal_hit=0.5714 tr_ch=30/57 clr=0 spent=$1578.25
+[RL step 068/80] win= 20.0% datums=330 fb= 0.0% chal_hit=0.6026 tr_ch=34/57 clr=0 spent=$1580.13
+[RL step 069/80] win= 20.0% datums=224 fb= 0.0% chal_hit=0.5455 tr_ch=33/57 clr=0 spent=$1581.18
+[RL step 070/80] win= 20.0% val_win= 37.5% val_tr_ch=97 val_brier=0.2041 val_auc=0.731 datums=397 fb= 0.0% chal_hit=0.6887 tr_ch=79/97 clr=0 spent=$1583.70
+[RL step 071/80] win= 35.0% datums=355 fb= 0.0% chal_hit=0.5789 tr_ch=27/54 clr=1 spent=$1585.55
+[RL step 072/80] win= 35.0% datums=376 fb= 0.0% chal_hit=0.632 tr_ch=45/74 clr=0 spent=$1587.52
+[RL step 073/80] win= 30.0% datums=448 fb= 0.0% chal_hit=0.7305 tr_ch=81/103 clr=2 spent=$1590.29
+[RL step 074/80] win= 45.0% datums=359 fb= 0.0% chal_hit=0.3973 tr_ch=18/49 clr=1 spent=$1592.41
+[RL step 075/80] win=  0.0% datums=215 fb= 0.0% chal_hit=0.5254 tr_ch=20/37 clr=0 spent=$1593.56
+[RL step 076/80] win= 25.0% datums=240 fb= 0.0% chal_hit=0.8261 tr_ch=66/74 clr=0 spent=$1594.91
+[RL step 077/80] win= 50.0% datums=402 fb= 0.0% chal_hit=0.5814 tr_ch=57/94 clr=0 spent=$1597.12
+[RL step 078/80] win= 15.0% datums=228 fb= 0.0% chal_hit=0.6349 tr_ch=21/35 clr=2 spent=$1598.44
+[RL step 079/80] win= 25.0% datums=278 fb= 0.0% chal_hit=0.6452 tr_ch=23/42 clr=0 spent=$1599.90
+[RL step 080/80] win= 35.0% val_win= 37.5% val_tr_ch=96 val_brier=0.2023 val_auc=0.738 datums=327 fb= 0.0% chal_hit=0.5204 tr_ch=26/62 clr=0 spent=$1601.93
+{
+  "output_dir": "/home/nanobot/.nanobot/workspace/liars-agent/outputs/runs/adaptive_v5_20261130",
+  "stages": {
+    "data": "complete",
+    "estimate": "complete",
+    "estimate_trial": "complete",
+    "preflight": "complete",
+    "sft_trial": "trial_complete",
+    "sft": "complete",
+    "rl": "complete"
+  },
+  "real_experiments": "pending"
+}
+[2026-12-01T06:15:51Z] Completed stage: rl
+[2026-12-01T06:15:51Z] Formal adaptive_v5 training (sft -> rl) ALL COMPLETE!

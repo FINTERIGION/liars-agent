@@ -1,0 +1,52 @@
+{
+  "contract": {
+    "rules_version": "liars_bar_research_v2",
+    "observation_version": "public_history_count_profile_v5",
+    "teacher_version": "calibrated_posterior_continuation_v5",
+    "decision_schema_version": "belief_coupled_action_and_binary_belief_v5",
+    "prompt_sha256": "e46fa786cd22f0c67c2b18fcf417672f9a54eb6900015e1aab8975633a3bf461"
+  },
+  "method_version": "adaptive_v5",
+  "recency_decay": 0.75,
+  "recency_weighted_shrinkage": true,
+  "archetype_ids": [
+    "single_tell_trapper",
+    "multi_tell_bluffer",
+    "ultra_honest_rock",
+    "chaotic_maniac",
+    "paranoid_sheriff",
+    "single_hunter",
+    "balanced_mixed",
+    "cautious_single_truth",
+    "pressure_dumper",
+    "coward_under_fire",
+    "desperate_gambler",
+    "mixed_card_trapper",
+    "card_counter_classic",
+    "junk_dumper_clearer",
+    "tempo_truth_clearer",
+    "neural_single_bluffer"
+  ],
+  "weights": [
+    0.204192,
+    -1.232555,
+    -0.231234,
+    -0.147542,
+    0.077994,
+    0.390077,
+    -0.185886,
+    1.091236,
+    -0.846916,
+    0.0,
+    0.000184,
+    0.498167,
+    0.089127,
+    0.0,
+    -0.251496,
+    0.229533,
+    0.097973,
+    0.088856,
+    0.911874,
+    -0.075503
+  ]
+}
