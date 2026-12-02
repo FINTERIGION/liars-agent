@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from liars_agent.agents.base import BaseAgent, public_opponent_profile, describe_action
+from liars_agent.agents.canonical_actions import resolve_canonical_action
 from liars_agent.agents.prompt_builder import (
     action_prompt_for_method,
     belief_prompt_for_method,
@@ -71,7 +72,10 @@ class LLMAgent(BaseAgent):
                  temperature: float = 0.35, *, backend: Any = None,
                  max_new_tokens: int = 256, top_p: float = 0.9,
                  method_version: str | None = None,
-                 include_belief_in_select: bool = True) -> None:
+                 include_belief_in_select: bool = True,
+                 shortcut_single_legal_action: bool = False,
+                 persona_id: str | None = None,
+                 persona_scheduler: Any = None) -> None:
         if mode not in ("zero_shot", "lora_sft", "lora_rs_improved", "lora_rl", "lora_rl_v2", "remote_api"):
             raise ValueError(f"Unknown model mode: {mode}")
         if api_base_url is not None:
@@ -85,6 +89,9 @@ class LLMAgent(BaseAgent):
         self.top_p = top_p
         self.max_new_tokens = max_new_tokens
         self.include_belief_in_select = bool(include_belief_in_select)
+        self.shortcut_single_legal_action = bool(shortcut_single_legal_action)
+        self.persona_id = persona_id
+        self.persona_scheduler = persona_scheduler
         self.adapter_metadata: dict[str, Any] = {}
         self.checkpoint: str | None = None
         self.method_version: str = method_version or "v2"
@@ -145,8 +152,17 @@ class LLMAgent(BaseAgent):
         score = self._score_belief(obs)
         return None if score is None else score.probability
 
+    def _resolve_active_persona(self, obs: PlayerObservation) -> str | None:
+        if self.method_version != "adaptive_v6":
+            return None
+        from liars_agent.training.v6_personas import DEFAULT_V6_PERSONA_ID, require_v6_persona_id
+        if self.persona_scheduler is not None:
+            return require_v6_persona_id(self.persona_scheduler.resolve_persona(obs))
+        return require_v6_persona_id(self.persona_id or DEFAULT_V6_PERSONA_ID)
+
     def _decode(self, obs: PlayerObservation, result: Any, belief: Any = None,
-                include_belief_usage: bool = True) -> tuple[CandidateAction, AgentDecisionRecord]:
+                include_belief_usage: bool = True,
+                active_persona: str | None = None) -> tuple[CandidateAction, AgentDecisionRecord]:
         reason = ""
         parsed = None
         try:
@@ -167,8 +183,10 @@ class LLMAgent(BaseAgent):
         else:
             belief_prob = None
             source = "not_applicable" if obs.last_claim is None else "not_requested"
+        style_tag = f"persona:{active_persona}" if active_persona is not None else "unknown"
         common = dict(belief_bluff_prob=belief_prob,
-            belief_source=source, opponent_profile=public_opponent_profile(obs),
+            belief_source=source, estimated_opponent_style=style_tag,
+            opponent_profile=public_opponent_profile(obs),
             rationale_source="deterministic_action_summary", raw_output=result.text,
             latency_ms=result.latency_ms + (belief.latency_ms if belief is not None and include_belief_usage else 0),
             prompt_tokens=result.prompt_tokens + (belief.prompt_tokens if belief is not None and include_belief_usage else 0),
@@ -176,7 +194,10 @@ class LLMAgent(BaseAgent):
             belief_completion_tokens_upper_bound=(belief.belief_completion_tokens_upper_bound
                 if belief is not None and include_belief_usage else 0))
         if not reason:
-            action = next(a for a in obs.legal_actions if a.action_id == parsed["chosen_action_id"])
+            if self.method_version == "adaptive_v6":
+                action = resolve_canonical_action(obs, parsed["chosen_action_id"], seed=self._sampling_seed(obs))
+            else:
+                action = next(a for a in obs.legal_actions if a.action_id == parsed["chosen_action_id"])
             return action, AgentDecisionRecord(rationale=describe_action(obs, action), **common)
         self.tracker.fallback_count += 1
         self.tracker.fallback_events.append({"round_id": obs.round_id, "step_id": obs.step_id,
@@ -192,10 +213,26 @@ class LLMAgent(BaseAgent):
             raise ValueError("Cannot select an action without legal candidates.")
         if num_samples < 1:
             raise ValueError("num_samples must be positive.")
+        active_persona = self._resolve_active_persona(obs)
+        if self.shortcut_single_legal_action and len(obs.legal_actions) == 1:
+            action = obs.legal_actions[0]
+            style_tag = f"persona:{active_persona}" if active_persona is not None else "unknown"
+            record = AgentDecisionRecord(
+                belief_bluff_prob=None,
+                belief_source="not_requested",
+                estimated_opponent_style=style_tag,
+                rationale=describe_action(obs, action),
+                rationale_source="forced_single_action_shortcut",
+                opponent_profile=public_opponent_profile(obs),
+            )
+            return [(action, record) for _ in range(num_samples)]
         sample_temp = self.temperature if temperature is None else float(temperature)
         # One independent belief score is shared by this observation's candidates.
         belief = self._score_belief(obs) if include_belief else None
-        action_sys, action_usr = action_prompt_for_method(obs, self.method_version)
+        if self.method_version == "adaptive_v6":
+            action_sys, action_usr = action_prompt_for_method(obs, self.method_version, persona_id=active_persona)
+        else:
+            action_sys, action_usr = action_prompt_for_method(obs, self.method_version)
         results = self.backend.sample(
             [{"role": "system", "content": action_sys},
              {"role": "user", "content": action_usr}],
@@ -207,7 +244,7 @@ class LLMAgent(BaseAgent):
         self.tracker.total_prompt_tokens += sum(result.prompt_tokens for result in results)
         self.tracker.total_completion_tokens += sum(result.completion_tokens for result in results)
         self.tracker.total_latency_ms += sum(result.latency_ms for result in results)
-        return [self._decode(obs, result, belief, index == 0)
+        return [self._decode(obs, result, belief, index == 0, active_persona=active_persona)
                 for index, result in enumerate(results)]
 
     def select_action(self, obs: PlayerObservation) -> tuple[CandidateAction, AgentDecisionRecord]:

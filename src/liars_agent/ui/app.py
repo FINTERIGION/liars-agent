@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 from datetime import datetime, timezone
 import fcntl
 import html
@@ -23,6 +24,7 @@ from liars_agent.engine.replay import GameReplayBundle, verify_replay_determinis
 from liars_agent.engine.state import LiarsBarEngine
 from liars_agent.engine.types import AgentDecisionRecord, are_cards_truthful, is_card_truthful
 from liars_agent.evaluation.metrics import compute_behavioral_profile
+from liars_agent.training.v6_personas import V6_DEFAULT_SAMPLING_TEMPERATURE
 
 AgentFactory = Callable[[str, int], BaseAgent]
 RULE_CHOICES = [
@@ -32,9 +34,25 @@ RULE_CHOICES = [
 MODEL_MODES = {
     "qwen35_9b_zero_shot": "zero_shot",
     "qwen35_9b_lora_sft": "lora_sft",
+    "qwen35_9b_lora_sft_blind_box": "lora_sft",
     "qwen35_9b_lora_rs": "lora_rs_improved",
     "qwen35_9b_lora_rl": "lora_rl",
     "qwen35_9b_lora_rl_v2": "lora_rl_v2",
+    "qwen35_9b_lora_rl_blind_box": "lora_rl",
+    "qwen35_9b_lora_rl_situational": "lora_rl",
+    "qwen35_9b_lora_rl_tempo_clearer": "lora_rl",
+    "qwen35_9b_lora_rl_mixed_bluffer": "lora_rl",
+    "qwen35_9b_lora_rl_adaptive_hunter": "lora_rl",
+    "qwen35_9b_lora_rl_balanced_companion": "lora_rl",
+}
+V6_PERSONA_SPEC_MAP: dict[str, tuple[str, str | None]] = {
+    "qwen35_9b_lora_sft_blind_box": ("blind_box", None),
+    "qwen35_9b_lora_rl_blind_box": ("blind_box", None),
+    "qwen35_9b_lora_rl_situational": ("situational", None),
+    "qwen35_9b_lora_rl_tempo_clearer": ("fixed", "tempo_clearer"),
+    "qwen35_9b_lora_rl_mixed_bluffer": ("fixed", "mixed_bluffer"),
+    "qwen35_9b_lora_rl_adaptive_hunter": ("fixed", "adaptive_hunter"),
+    "qwen35_9b_lora_rl_balanced_companion": ("fixed", "balanced_companion"),
 }
 AGENT_LABELS = {
     "human": "真人玩家",
@@ -47,9 +65,16 @@ AGENT_LABELS = {
     "small_classifier": "小分类器 (ML)",
     "qwen35_9b_zero_shot": "Qwen3.5-9B Zero-Shot",
     "qwen35_9b_lora_sft": "Qwen3.5-9B LoRA-SFT",
+    "qwen35_9b_lora_sft_blind_box": "Qwen3.5-9B SFT 盲盒 AI（未知牌风）",
     "qwen35_9b_lora_rs": "Qwen3.5-9B LoRA-RS",
-    "qwen35_9b_lora_rl": "Qwen3.5-9B LoRA-RL (v1)",
+    "qwen35_9b_lora_rl": "Qwen3.5-9B LoRA-RL",
     "qwen35_9b_lora_rl_v2": "Qwen3.5-9B LoRA-RL v2",
+    "qwen35_9b_lora_rl_blind_box": "Qwen3.5-9B 盲盒陪玩 AI（未知牌风）",
+    "qwen35_9b_lora_rl_situational": "Qwen3.5-9B 局势变速 AI",
+    "qwen35_9b_lora_rl_tempo_clearer": "Qwen3.5-9B 节奏清牌流 AI",
+    "qwen35_9b_lora_rl_mixed_bluffer": "Qwen3.5-9B 真假混打流 AI",
+    "qwen35_9b_lora_rl_adaptive_hunter": "Qwen3.5-9B 鹰眼反制流 AI",
+    "qwen35_9b_lora_rl_balanced_companion": "Qwen3.5-9B 均衡陪玩流 AI",
 }
 DEFAULT_HUMAN_LOG_PATH = Path("outputs/human_games/human_games.jsonl")
 
@@ -124,21 +149,38 @@ def configured_agent_factory(config: dict[str, Any], *, prewarm: bool = False) -
 
         active_backend = _get_backend()
         adapter = None
-        if spec.endswith("lora_sft"):
+        if spec.startswith("qwen35_9b_lora_sft"):
             adapter = config["sft_adapter"]
         elif spec.endswith("lora_rs"):
             adapter = config["rs_adapter"]
         elif spec.endswith("lora_rl_v2"):
             adapter = config["rl_v2_adapter"]
-        elif spec.endswith("lora_rl"):
+        elif spec.startswith("qwen35_9b_lora_rl"):
             adapter = config["rl_adapter"]
+        scheduler = None
+        if method_version == "adaptive_v6":
+            from liars_agent.training.v6_personas import DEFAULT_V6_PERSONA_ID, SituationPersonaScheduler
+            if spec in V6_PERSONA_SPEC_MAP:
+                sched_mode, fixed_pid = V6_PERSONA_SPEC_MAP[spec]
+                scheduler = SituationPersonaScheduler(
+                    mode=sched_mode,
+                    initial_persona_id=fixed_pid or DEFAULT_V6_PERSONA_ID,
+                    seed=seed,
+                )
+            elif spec == "qwen35_9b_lora_rl":
+                scheduler = SituationPersonaScheduler(mode="blind_box", seed=seed)
         return LLMAgent(
             name=spec, mode=MODEL_MODES[spec], model_version=config["base_model"],
             backend=active_backend, adapter_path=adapter, seed=seed,
-            temperature=sampling.get("temperature", 0.2),
+            temperature=sampling.get(
+                "temperature",
+                V6_DEFAULT_SAMPLING_TEMPERATURE if method_version == "adaptive_v6" else 0.2,
+            ),
             top_p=sampling.get("top_p", 0.9),
             max_new_tokens=sampling.get("max_new_tokens", 256),
             method_version=method_version,
+            shortcut_single_legal_action=True,
+            persona_scheduler=scheduler,
         )
 
     return factory
@@ -252,6 +294,7 @@ class InteractiveSessionManager:
         *,
         auto_advance: bool = True,
         include_belief: bool = True,
+        temperature_override: float | None = None,
     ) -> dict[str, Any]:
         """Create an unpredictable game by default; an explicit seed is debugging only."""
         specs = [seat0_spec, seat1_spec, seat2_spec, seat3_spec]
@@ -262,9 +305,26 @@ class InteractiveSessionManager:
         environment_seed = secrets.randbits(128) if game_seed is None else game_seed
         agents = [self.agent_factory(spec, secrets.randbits(64) if game_seed is None else game_seed + idx)
                   for idx, spec in enumerate(specs)]
+        blind_box_indices = [
+            idx
+            for idx, ag in enumerate(agents)
+            if getattr(getattr(ag, "persona_scheduler", None), "mode", None) == "blind_box"
+        ]
+        if blind_box_indices:
+            from liars_agent.training.v6_personas import assign_distinct_blind_box_personas
+            assigned = assign_distinct_blind_box_personas(len(blind_box_indices), environment_seed)
+            for seat_idx, pid in zip(blind_box_indices, assigned):
+                sched = getattr(agents[seat_idx], "persona_scheduler")
+                agents[seat_idx].persona_scheduler = replace(
+                    sched,
+                    initial_persona_id=pid,
+                    seed=environment_seed + seat_idx,
+                )
         for agent in agents:
             if hasattr(agent, "include_belief_in_select"):
                 agent.include_belief_in_select = bool(include_belief)
+            if temperature_override is not None and hasattr(agent, "temperature"):
+                agent.temperature = float(temperature_override)
         self.engine = LiarsBarEngine(game_id=f"ui_{uuid4().hex}", game_seed=environment_seed)
         self.human_seat = human_seats[0] if human_seats else None
         self.agents = agents
@@ -696,7 +756,13 @@ def render_replay_markdown(step_data: dict[str, Any]) -> str:
     for s in sorted(truth["all_players_true_hands"].keys(), key=int):
         cards = truth["all_players_true_hands"][s]
         c_str = " / ".join(cards) if cards else "（空手）"
-        hands_lines.append(f"- **Seat {s}**：`{c_str}` ｜ 实弹弹膛：`第 {int(fatal.get(s, 0)) + 1} 枪`")
+        hands_lines.append(f"- **Seat {s}**：`{c_str}` ｜ 实弹弹膛：`第 {int(fatal.get(s, 0))} 枪`")
+    persona_line = ""
+    from liars_agent.training.v6_personas import V6_PERSONA_BY_ID, parse_persona_from_style_tag
+    step_pid = parse_persona_from_style_tag(dec.get("estimated_opponent_style"))
+    if step_pid is not None:
+        pspec = V6_PERSONA_BY_ID[step_pid]
+        persona_line = f"\n- **本步生效牌风（终局揭晓）**：{pspec.display_name}（`{step_pid}`）"
     pending_actual = truth.get("pending_claim_actual_cards")
     pending_line = ""
     if pending_actual is not None:
@@ -712,12 +778,46 @@ def render_replay_markdown(step_data: dict[str, Any]) -> str:
         )
     return (
         f"### 第 {step_data['step_index'] + 1} / {step_data['total_steps']} 步（第 {step_data['round_id']} 小局 · 目标牌 `{obs['target_rank']}`）\n\n"
-        f"- **行动方**：Seat {actor}（{agent_name}）\n"
+        f"- **行动方**：Seat {actor}（{agent_name}）{persona_line}\n"
         f"- **实际动作**：{act_str}（{fallback_str}，耗时 {latency:.0f} ms）\n"
-        f"- **AI 独立诈唬概率估计**：{belief_str}"
+        f"- **AI 诈唬概率估计**：{belief_str}"
         f"{pending_line}{res_line}\n\n"
         "**此时全场真实底牌与左轮实弹位置（仅终局可见）：**\n" + "\n".join(hands_lines)
     )
+
+
+def summarize_replay_personas(replay: GameReplayBundle | None) -> str:
+    """Summarize each seat's initial persona and mid-game persona switches after game completion."""
+    if replay is None:
+        return ""
+    from liars_agent.training.v6_personas import V6_PERSONA_BY_ID, parse_persona_from_style_tag
+    by_seat: dict[int, list[tuple[int, str]]] = {}
+    for step in replay.steps:
+        if isinstance(step, dict):
+            dec = step.get("decision_record") or {}
+            actor_seat = int(step["actor_seat"])
+            round_id = int(step["round_id"])
+        else:
+            dec = getattr(step, "decision_record", None) or {}
+            actor_seat = int(step.actor_seat)
+            round_id = int(step.round_id)
+        pid = parse_persona_from_style_tag(dec.get("estimated_opponent_style"))
+        if pid is None:
+            continue
+        hist = by_seat.setdefault(actor_seat, [])
+        if not hist or hist[-1][1] != pid:
+            hist.append((round_id, pid))
+    if not by_seat:
+        return ""
+    lines = ["**🎭 终局盲盒牌风揭晓（对局中严格隐藏）：**"]
+    for seat in sorted(by_seat):
+        chain = by_seat[seat]
+        first_r, first_pid = chain[0]
+        parts = [f"开局(R{first_r}) **{V6_PERSONA_BY_ID[first_pid].display_name}**(`{first_pid}`)"]
+        for sw_r, sw_pid in chain[1:]:
+            parts.append(f"R{sw_r} 变脸 → **{V6_PERSONA_BY_ID[sw_pid].display_name}**(`{sw_pid}`)")
+        lines.append(f"- **Seat {seat}**（{_agent_label(replay.seat_agent_names[seat])}）：" + " ｜ ".join(parts))
+    return "\n".join(lines)
 
 
 def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path | None = None, *, prewarm: bool = False):
@@ -726,6 +826,7 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
 
     config = dict(model_config or {})
     agent_factory = configured_agent_factory(config, prewarm=prewarm) if config else build_agent_by_spec
+    is_v6_ui = config.get("method_version") == "adaptive_v6"
     ai_choices = list(RULE_CHOICES)
     if config.get("classifier_weights"):
         ai_choices.append("small_classifier")
@@ -733,30 +834,48 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
         ai_choices.append("qwen35_9b_zero_shot")
     if config.get("sft_adapter"):
         ai_choices.append("qwen35_9b_lora_sft")
+        if is_v6_ui:
+            ai_choices.append("qwen35_9b_lora_sft_blind_box")
     if config.get("rs_adapter"):
         ai_choices.append("qwen35_9b_lora_rs")
     if config.get("rl_adapter"):
         ai_choices.append("qwen35_9b_lora_rl")
+        if is_v6_ui:
+            ai_choices.extend(
+                k for k in V6_PERSONA_SPEC_MAP if k.startswith("qwen35_9b_lora_rl")
+            )
     if config.get("rl_v2_adapter"):
         ai_choices.append("qwen35_9b_lora_rl_v2")
 
     all_seat_choices = [("真人玩家 (human)", "human")] + [(_agent_label(c), c) for c in ai_choices]
-    default_s1 = (
-        "qwen35_9b_lora_rl" if "qwen35_9b_lora_rl" in ai_choices
-        else ("qwen35_9b_lora_sft" if "qwen35_9b_lora_sft" in ai_choices else "honest_conservative")
+    if is_v6_ui and "qwen35_9b_lora_rl_blind_box" in ai_choices:
+        default_s1 = "qwen35_9b_lora_rl_blind_box"
+        default_s2 = "qwen35_9b_lora_rl_blind_box"
+        default_s3 = "qwen35_9b_lora_rl_blind_box"
+    else:
+        default_s1 = (
+            "qwen35_9b_lora_rl" if "qwen35_9b_lora_rl" in ai_choices
+            else ("qwen35_9b_lora_sft" if "qwen35_9b_lora_sft" in ai_choices else "honest_conservative")
+        )
+        default_s2 = (
+            "qwen35_9b_lora_rl_v2" if "qwen35_9b_lora_rl_v2" in ai_choices
+            else ("qwen35_9b_lora_sft" if "qwen35_9b_lora_rl" in ai_choices and "qwen35_9b_lora_sft" in ai_choices
+                  else ("qwen35_9b_lora_rs" if "qwen35_9b_lora_rs" in ai_choices else "aggressive_bluffer"))
+        )
+        default_s3 = "qwen35_9b_lora_sft" if ("qwen35_9b_lora_rl" in ai_choices and "qwen35_9b_lora_rl_v2" in ai_choices and "qwen35_9b_lora_sft" in ai_choices) else "card_counter"
+    default_temp = float(
+        config.get("sampling", {}).get(
+            "temperature",
+            V6_DEFAULT_SAMPLING_TEMPERATURE if is_v6_ui else 0.55,
+        )
     )
-    default_s2 = (
-        "qwen35_9b_lora_rl_v2" if "qwen35_9b_lora_rl_v2" in ai_choices
-        else ("qwen35_9b_lora_sft" if "qwen35_9b_lora_rl" in ai_choices and "qwen35_9b_lora_sft" in ai_choices
-              else ("qwen35_9b_lora_rs" if "qwen35_9b_lora_rs" in ai_choices else "aggressive_bluffer"))
-    )
-    default_s3 = "qwen35_9b_lora_sft" if ("qwen35_9b_lora_rl" in ai_choices and "qwen35_9b_lora_rl_v2" in ai_choices and "qwen35_9b_lora_sft" in ai_choices) else "card_counter"
+    default_temp = min(0.9, max(0.2, round(default_temp / 0.05) * 0.05))
 
     with gr.Blocks(title="骗子酒馆 AI 决策复盘工作台") as demo:
         session_state = gr.State(None)
         gr.Markdown(
             "# 🃏 骗子酒馆 AI — 真人对局测试与决策复盘工作台\n"
-            "支持 **任意座位（或随机座位）** 参与对局、中文可视化牌桌、终局全量底牌/信念复盘，以及自动保存真人战绩日志。"
+            "支持 **任意座位（或随机座位）** 参与对局、多牌风盲盒陪玩、中文可视化牌桌、终局全量底牌/牌风/信念复盘，以及自动保存真人战绩日志。"
         )
         with gr.Row():
             s0 = gr.Dropdown(all_seat_choices, value="human", label="Seat 0")
@@ -765,13 +884,20 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
             s3 = gr.Dropdown(all_seat_choices, value=default_s3, label="Seat 3")
             start_btn = gr.Button("🎮 开始新对局", variant="primary")
         with gr.Row():
+            preset_blindbox_btn = gr.Button("预设：多变陪玩盲盒桌", size="sm")
             preset_mixed_btn = gr.Button("预设：综合体验桌 (RL+SFT+记牌)", size="sm")
             preset_hard_btn = gr.Button("预设：纯强模型高压桌 (RL+RLv2+SFT)", size="sm")
             preset_rule_btn = gr.Button("预设：规则基线对照桌", size="sm")
-            fast_mode_cb = gr.Checkbox(value=True, label="⚡ 极速模式（跳过每步独立信念打分，AI 回合提速约 3 倍）")
+            temp_slider = gr.Slider(0.2, 0.9, value=default_temp, step=0.05, label="策略多变度（温度）")
             random_seat_cb = gr.Checkbox(value=False, label="开局随机分配 4 个座位（消除 Seat 0 先手偏差）")
-            debug_seed = gr.Checkbox(value=False, label="调试：固定环境种子")
-            seed_in = gr.Number(value=2026, label="调试种子", precision=0, interactive=False)
+        with gr.Accordion("🔬 科研调试选项（不影响 AI 实力）", open=False):
+            with gr.Row():
+                research_belief_head_cb = gr.Checkbox(
+                    value=False,
+                    label="启用旧版独立二分类信念头打分（默认关闭极速直出内联 p_bluff；开启后仅用于科研双头对比，速度变慢约 3 倍且不参与出牌决策）",
+                )
+                debug_seed = gr.Checkbox(value=False, label="调试：固定环境种子")
+                seed_in = gr.Number(value=2026, label="调试种子", precision=0, interactive=False)
 
         table_html = gr.HTML(value=render_table_html({"status": "idle"}))
 
@@ -813,9 +939,11 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
             # Avoid heavy JSON serialization and disk log re-reads on every mid-game tick.
             if finished:
                 first_replay = session.inspect_replay_step(0)
+                persona_reveal = summarize_replay_personas(session.latest_replay)
                 slider_upd = gr.Slider(minimum=0, maximum=max(1, total_steps - 1), value=0, interactive=True)
                 inspect_upd = gr.Button(interactive=True)
-                replay_md_upd = render_replay_markdown(first_replay)
+                base_replay_md = render_replay_markdown(first_replay)
+                replay_md_upd = f"{persona_reveal}\n\n---\n\n{base_replay_md}" if persona_reveal else base_replay_md
                 replay_out_upd = first_replay
                 profile_upd = session.get_session_profiles()
                 log_summary_upd = summarize_human_game_logs(log_path)
@@ -853,7 +981,7 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
                 log_summary_upd,
             )
 
-        def on_start(a0, a1, a2, a3, fast_mode, randomize_seats, use_debug_seed, seed):
+        def on_start(a0, a1, a2, a3, enable_belief_head, temp_val, randomize_seats, use_debug_seed, seed):
             specs = [a0, a1, a2, a3]
             if randomize_seats:
                 rng = random.Random(int(seed)) if use_debug_seed else random.SystemRandom()
@@ -864,16 +992,17 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
                     specs[0], specs[1], specs[2], specs[3],
                     int(seed) if use_debug_seed else None,
                     auto_advance=False,
-                    include_belief=not bool(fast_mode),
+                    include_belief=bool(enable_belief_head),
+                    temperature_override=float(temp_val),
                 )
             except ValueError as exc:
                 raise gr.Error(str(exc)) from exc
             yield render(session, reset_replay=True)
             while session.needs_ai_turn():
-                session.step_one_ai_turn(include_belief=not bool(fast_mode))
+                session.step_one_ai_turn(include_belief=bool(enable_belief_head))
                 yield render(session)
 
-        def on_action(session, action_id, fast_mode):
+        def on_action(session, action_id, enable_belief_head):
             if session is None:
                 raise gr.Error("请先开始对局。")
             try:
@@ -882,10 +1011,10 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
                 raise gr.Error(str(exc)) from exc
             yield render(session)
             while session.needs_ai_turn():
-                session.step_one_ai_turn(include_belief=not bool(fast_mode))
+                session.step_one_ai_turn(include_belief=bool(enable_belief_head))
                 yield render(session)
 
-        def on_resume(session, fast_mode):
+        def on_resume(session, enable_belief_head):
             if session is None:
                 raise gr.Error("请先开始对局。")
             if session.engine is None or session.engine.is_game_over():
@@ -895,12 +1024,35 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
             session.ai_error = None
             yield render(session)
             while session.needs_ai_turn():
-                session.step_one_ai_turn(include_belief=not bool(fast_mode))
+                session.step_one_ai_turn(include_belief=bool(enable_belief_head))
                 yield render(session)
 
         def on_inspect(session, index):
             data = session.inspect_replay_step(int(index)) if session else {"status": "idle"}
-            return render_replay_markdown(data), data
+            persona_reveal = summarize_replay_personas(session.latest_replay) if session and session.latest_replay else ""
+            md = render_replay_markdown(data)
+            if persona_reveal:
+                md = f"{persona_reveal}\n\n---\n\n{md}"
+            return md, data
+
+        def preset_blindbox():
+            if "qwen35_9b_lora_rl_blind_box" in ai_choices:
+                return (
+                    "human",
+                    "qwen35_9b_lora_rl_blind_box",
+                    "qwen35_9b_lora_rl_blind_box",
+                    "qwen35_9b_lora_rl_blind_box",
+                )
+            if "qwen35_9b_lora_sft_blind_box" in ai_choices:
+                return (
+                    "human",
+                    "qwen35_9b_lora_sft_blind_box",
+                    "qwen35_9b_lora_sft_blind_box",
+                    "qwen35_9b_lora_sft_blind_box",
+                )
+            if "qwen35_9b_lora_rl" in ai_choices:
+                return ("human", "qwen35_9b_lora_rl", "qwen35_9b_lora_rl", "qwen35_9b_lora_rl")
+            return ("human", "card_counter", "aggressive_bluffer", "chameleon_adaptive")
 
         def preset_mixed():
             if "qwen35_9b_lora_rl" in ai_choices:
@@ -934,13 +1086,17 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
             ai_status, step_slider, inspect_btn, replay_md, replay_out, profile_out, log_summary_md,
         ]
         start_btn.click(
-            on_start, [s0, s1, s2, s3, fast_mode_cb, random_seat_cb, debug_seed, seed_in], outputs, api_name="start_game"
+            on_start,
+            [s0, s1, s2, s3, research_belief_head_cb, temp_slider, random_seat_cb, debug_seed, seed_in],
+            outputs,
+            api_name="start_game",
         )
-        action_btn.click(on_action, [session_state, action_in, fast_mode_cb], outputs, api_name="submit_action")
-        resume_btn.click(on_resume, [session_state, fast_mode_cb], outputs, api_name="resume_ai")
+        action_btn.click(on_action, [session_state, action_in, research_belief_head_cb], outputs, api_name="submit_action")
+        resume_btn.click(on_resume, [session_state, research_belief_head_cb], outputs, api_name="resume_ai")
         debug_seed.change(lambda enabled: gr.Number(interactive=enabled), debug_seed, seed_in, api_name=False)
         inspect_btn.click(on_inspect, [session_state, step_slider], [replay_md, replay_out], api_name="inspect_replay")
         step_slider.release(on_inspect, [session_state, step_slider], [replay_md, replay_out], api_name=False)
+        preset_blindbox_btn.click(preset_blindbox, [], [s0, s1, s2, s3], api_name=False)
         preset_mixed_btn.click(preset_mixed, [], [s0, s1, s2, s3], api_name=False)
         preset_hard_btn.click(preset_hard, [], [s0, s1, s2, s3], api_name=False)
         preset_rule_btn.click(preset_rule, [], [s0, s1, s2, s3], api_name=False)

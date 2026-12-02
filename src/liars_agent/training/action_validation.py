@@ -12,8 +12,26 @@ import math
 from typing import Any
 
 GROUPS = ("clear", "tied", "small_gap", "unscored")
-METRICS = ("action_set_nll", "candidate_normalized_set_probability",
-           "action_set_accuracy", "estimated_regret", "canonical_mean_token_nll")
+V6_GROUPS = (*GROUPS, "mixed_play")
+METRICS = (
+    "action_set_nll",
+    "candidate_normalized_set_probability",
+    "action_set_accuracy",
+    "estimated_regret",
+    "canonical_mean_token_nll",
+    "target_soft_ce",
+    "target_normalized_entropy",
+    "min_target_share",
+)
+
+
+def _sample_method_version(row: dict[str, Any]) -> str | None:
+    from liars_agent.contracts import detect_method_version
+
+    try:
+        return detect_method_version(row.get("contract"))
+    except ValueError:
+        return None
 
 
 def _list(value: Any) -> list:
@@ -61,10 +79,30 @@ def _summarize_state(scores: dict[str, tuple[float, int]], descriptor: dict,
         if chosen in values:
             regret = max(values.values()) - values[chosen]
     canonical_logp, canonical_tokens = scores[canonical_id]
-    return {"group": descriptor["group"], "num_candidate_sequences": len(scores),
-            "action_set_nll": set_nll, "candidate_normalized_set_probability": normalized,
-            "action_set_accuracy": float(chosen in target_ids), "estimated_regret": regret,
-            "canonical_mean_token_nll": -canonical_logp / canonical_tokens}
+    target_soft_ce = -sum(scores[action_id][0] for action_id in target_ids) / len(target_ids)
+    if len(target_ids) >= 2:
+        log_qs = [scores[action_id][0] - set_logmass for action_id in target_ids]
+        qs = [math.exp(min(0.0, lq)) for lq in log_qs]
+        target_normalized_entropy = min(
+            1.0,
+            max(0.0, -sum(q * lq for q, lq in zip(qs, log_qs) if q > 0.0) / math.log(len(target_ids))),
+        )
+        min_target_share = min(qs)
+    else:
+        target_normalized_entropy = None
+        min_target_share = None
+    return {
+        "group": descriptor["group"],
+        "num_candidate_sequences": len(scores),
+        "action_set_nll": set_nll,
+        "candidate_normalized_set_probability": normalized,
+        "action_set_accuracy": float(chosen in target_ids),
+        "estimated_regret": regret,
+        "canonical_mean_token_nll": -canonical_logp / canonical_tokens,
+        "target_soft_ce": target_soft_ce,
+        "target_normalized_entropy": target_normalized_entropy,
+        "min_target_share": min_target_share,
+    }
 
 
 def _aggregate(states: list[dict[str, Any]]) -> dict[str, Any]:
@@ -89,25 +127,40 @@ def evaluate_action_validation(
     regret. Regret is also undefined when the selected candidate has no stored
     value. Canonical mean-token NLL remains a separate legacy diagnostic.
     """
-    from liars_agent.training.action_supervision import normalize_action_policy, resolve_action_supervision
+    from liars_agent.agents.canonical_actions import legal_action_ids_for_method
+    from liars_agent.contracts import require_supported_contract
+    from liars_agent.training.action_supervision import (
+        V6_ACTION_SUPERVISION_POLICY,
+        V6_ACTION_SUPERVISION_VERSION,
+        normalize_action_policy,
+        resolve_action_supervision,
+    )
     from liars_agent.training.tinker_train import build_sft_datum, validate_training_sample
 
     if type(batch_size) is not int or batch_size < 1:
         raise ValueError("Action validation batch_size must be a positive integer.")
-    normalized_policy = normalize_action_policy(policy)
-    descriptors, canonical_ids, observations = [], [], []
+    resolved_input_policy = (
+        V6_ACTION_SUPERVISION_POLICY
+        if (policy is None and rows and _sample_method_version(rows[0]) == "adaptive_v6")
+        else policy
+    )
+    normalized_policy = normalize_action_policy(resolved_input_policy)
+    active_groups = V6_GROUPS if normalized_policy["version"] == V6_ACTION_SUPERVISION_VERSION else GROUPS
+    descriptors, canonical_ids, observations, method_versions = [], [], [], []
     # Check schemas before any forward; do not convert a stale row into a valid
     # one by overriding its completion with a newly constructed candidate.
     for row in rows:
         if row.get("task") != "action":
             raise ValueError("Action validation accepts action rows only.")
         obs = validate_training_sample(row, action_supervision_policy=normalized_policy)
+        resolved_method = require_supported_contract(row, "action validation sample")
         descriptor = resolve_action_supervision(row, normalized_policy)
-        if descriptor["group"] not in GROUPS:
+        if descriptor["group"] not in active_groups:
             raise ValueError("Unknown action supervision validation group.")
         descriptors.append(descriptor)
         canonical_ids.append(json.loads(row["completion"])["chosen_action_id"])
         observations.append(obs)
+        method_versions.append(resolved_method)
 
     scores: list[dict[str, tuple[float, int]]] = [{} for _ in rows]
     pending = []
@@ -144,13 +197,13 @@ def evaluate_action_validation(
             scores[row_index][action_id] = sequence_logp, len(answer)
         pending.clear()
 
-    for row_index, (row, obs) in enumerate(zip(rows, observations)):
-        for action in obs.legal_actions:
-            completion = candidate_completion(row, action.action_id)
+    for row_index, (row, obs, resolved_method) in enumerate(zip(rows, observations, method_versions)):
+        for action_id in legal_action_ids_for_method(obs, resolved_method):
+            completion = candidate_completion(row, action_id)
             datum = build_sft_datum(row, backend, max_seq_length,
                 completion_override=completion, sample_weight=1.0,
                 action_supervision_policy=normalized_policy)
-            pending.append((row_index, action.action_id, datum))
+            pending.append((row_index, action_id, datum))
             if len(pending) == batch_size:
                 forward()
     forward()
@@ -165,4 +218,4 @@ def evaluate_action_validation(
             "regret_definition": "max stored teacher candidate value minus chosen candidate value; undefined if unavailable",
             "argmax_tie_break": "first candidate in the legal-action order",
             "subgroups": {group: _aggregate([state for state in states if state["group"] == group])
-                          for group in GROUPS}}
+                          for group in active_groups}}

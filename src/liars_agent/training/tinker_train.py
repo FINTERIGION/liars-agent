@@ -21,6 +21,7 @@ from liars_agent.agents.prompt_builder import (
 from liars_agent.contracts import current_contract, require_contract, require_supported_contract
 from liars_agent.engine.observation import PlayerObservation
 from liars_agent.training.action_supervision import (
+    V6_ACTION_SUPERVISION_POLICY,
     action_target_completions, mean_action_weight, normalize_action_policy,
     require_training_objective, resolve_action_supervision,
 )
@@ -79,7 +80,12 @@ def validate_training_sample(sample: dict[str, Any], *,
             stored = sample["action_supervision"]
             stored_policy = stored.get("policy") if isinstance(stored, dict) else None
             resolve_action_supervision(sample, stored_policy)
-        expected_system, expected_prompt = action_prompt_for_method(obs, resolved_method)
+        if resolved_method == "adaptive_v6":
+            from liars_agent.training.v6_personas import require_v6_persona_id
+            pid = require_v6_persona_id(sample.get("persona_id"))
+            expected_system, expected_prompt = action_prompt_for_method(obs, resolved_method, persona_id=pid)
+        else:
+            expected_system, expected_prompt = action_prompt_for_method(obs, resolved_method)
     elif task == "belief":
         if obs.last_claim is None or sample.get("completion") not in ("0", "1"):
             raise ValueError("Belief supervision requires a pending claim and the exact label 0 or 1.")
@@ -339,7 +345,11 @@ def run_tinker_lora_sft(
         raise ValueError("warmup_ratio must be in [0, 1).")
     if checkpoint_every_steps is not None and (type(checkpoint_every_steps) is not int or checkpoint_every_steps < 1):
         raise ValueError("checkpoint_every_steps must be a positive integer or None.")
-    policy = normalize_action_policy(action_supervision_policy)
+    policy = normalize_action_policy(
+        V6_ACTION_SUPERVISION_POLICY
+        if (action_supervision_policy is None and method_version == "adaptive_v6")
+        else action_supervision_policy
+    )
     lora_config = {"r": lora_rank, "train_mlp": train_mlp,
                    "train_attn": train_attn, "train_unembed": train_unembed}
     # Validate every provided row, including test rows, before constructing an API backend.
@@ -488,12 +498,14 @@ def run_tinker_lora_sft(
     # Every training answer is validated above. Also check all noncanonical
     # validation candidates before starting a paid session.
     # Lazy import lets the validator share the datum builder without a cycle.
+    from liars_agent.agents.canonical_actions import legal_action_ids_for_method
     from liars_agent.training.action_validation import candidate_completion, evaluate_action_validation
     for row in val_grouped["action"]:
         obs = PlayerObservation.from_dict(row["observation"])
-        for action in obs.legal_actions:
+        row_method = require_supported_contract(row, "validation action sample")
+        for action_id in legal_action_ids_for_method(obs, row_method):
             build_sft_datum(row, backend, max_seq_length,
-                            completion_override=candidate_completion(row, action.action_id),
+                            completion_override=candidate_completion(row, action_id),
                             action_supervision_policy=policy)
     trial_probes = probe_data = None
     if plan["is_trial"]:

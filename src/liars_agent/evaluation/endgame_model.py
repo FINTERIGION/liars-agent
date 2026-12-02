@@ -14,8 +14,9 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from liars_agent.agents.base import BaseAgent
+from liars_agent.agents.canonical_actions import legal_action_ids_for_method
 from liars_agent.agents.prompt_builder import validate_action_decision
-from liars_agent.contracts import current_contract, require_contract
+from liars_agent.contracts import current_contract, require_supported_contract
 from liars_agent.engine.observation import PlayerObservation
 from liars_agent.evaluation.metrics import compute_probability_calibration
 
@@ -59,7 +60,8 @@ def _summarize(rows: list[dict]) -> dict[str, Any]:
 
 
 def _model_metadata(key: str, agent: BaseAgent) -> dict[str, Any]:
-    parameter_names = ("seed", "temperature", "top_p", "max_new_tokens", "bluff_weights",
+    parameter_names = ("seed", "temperature", "top_p", "max_new_tokens", "method_version", "persona_id",
+        "bluff_weights",
         "challenge_prob_cutoff", "risk_aversion", "posterior_challenge_cutoff",
         "bluff_prob_when_forced", "challenge_threshold", "bluff_rate", "multi_card_bias",
         "multi_claim_challenge_prob", "single_claim_challenge_prob", "high_risk_shots_threshold",
@@ -74,6 +76,7 @@ def _model_metadata(key: str, agent: BaseAgent) -> dict[str, Any]:
 def evaluate_endgame_models(
     coverage_dir: str | Path, agents: Mapping[str, BaseAgent], *,
     cached_results: Mapping[str, dict] | None = None,
+    method_version: str | None = None,
 ) -> dict[str, Any]:
     """Evaluate each real agent interface on exactly the same frozen public rows.
 
@@ -86,9 +89,10 @@ def evaluate_endgame_models(
     Cache values are previous models[key] entries; both data and agent metadata
     must match before they can bypass model calls.
     """
+    eff_mv = method_version or "v2"
     directory = Path(coverage_dir)
     coverage = json.loads((directory / "coverage_report.json").read_text(encoding="utf-8"))
-    require_contract(coverage, "endgame coverage report")
+    require_supported_contract(coverage, "endgame coverage report")
     filenames = ("observations.jsonl", "no_pending_claim.jsonl")
     rows = [row for name in filenames for row in _read_rows(directory / name)]
     labels = _read_rows(directory / "labels.jsonl")
@@ -117,7 +121,7 @@ def evaluate_endgame_models(
         metadata = _model_metadata(key, agent)
         if cached_results is not None and key in cached_results:
             cached = cached_results[key]
-            require_contract(cached, "cached endgame model diagnostics")
+            require_supported_contract(cached, "cached endgame model diagnostics")
             if cached.get("dataset") != dataset or cached.get("model_metadata") != metadata:
                 raise ValueError(f"Cached endgame data/model metadata differ for {key}.")
             results[key] = cached
@@ -129,20 +133,22 @@ def evaluate_endgame_models(
             action, record = agent.select_action(obs)
             legal = {candidate.action_id: candidate for candidate in obs.legal_actions}
             returned_legal = legal.get(action.action_id) == action
+            agent_mv = getattr(agent, "method_version", None)
+            native_legal_ids = set(legal_action_ids_for_method(obs, agent_mv))
             native_id = None
             native_error = record.fallback_reason if record.was_fallback else ""
             if not record.was_fallback:
                 if record.raw_output or hasattr(agent, "checkpoint"):
                     try:
                         native_id = validate_action_decision(
-                            obs, record.raw_output, method_version=getattr(agent, "method_version", None)
+                            obs, record.raw_output, method_version=agent_mv
                         )["chosen_action_id"]
                     except ValueError as exc:
                         native_error = str(exc)
                 elif returned_legal:
                     # Rule/classifier agents return a structured candidate directly.
                     native_id = action.action_id
-            native_legal = native_id in legal
+            native_legal = native_id in native_legal_ids
             probability = None
             if obs.last_claim is not None and record.belief_source in {"model", "model_inline", "classifier", "heuristic"}:
                 if not record.was_fallback or record.belief_source in {"model", "model_inline"}:
@@ -161,7 +167,7 @@ def evaluate_endgame_models(
             })
         tracker = getattr(agent, "tracker", None)
         results[key] = {
-            "contract": current_contract(), "dataset": dataset,
+            "contract": current_contract(eff_mv), "dataset": dataset,
             "summary": _summarize(predictions),
             "by_scenario": {tag: _summarize([row for row in predictions if tag in row["scenario_tags"]])
                             for tag in scenarios},
@@ -176,7 +182,7 @@ def evaluate_endgame_models(
             "usage": tracker.to_dict() if tracker is not None else {"api_calls": 0},
         }
     return {
-        "contract": current_contract(), "purpose": "independent_endgame_model_diagnostics",
+        "contract": current_contract(eff_mv), "purpose": "independent_endgame_model_diagnostics",
         "natural_distribution": False,
         "dataset": dataset,
         "interpretation": "Truth-balanced selected strata; no optimal free-action labels or aggregate win rate. "

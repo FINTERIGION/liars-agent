@@ -15,7 +15,12 @@ V4_TEACHER_VERSION = "calibrated_posterior_continuation_v4"
 V5_OBSERVATION_VERSION = "public_history_count_profile_v5"
 V5_TEACHER_VERSION = "calibrated_posterior_continuation_v5"
 V5_DECISION_SCHEMA_VERSION = "belief_coupled_action_and_binary_belief_v5"
-SUPPORTED_METHOD_VERSIONS = ("v2", "adaptive_v4", "adaptive_v5")
+
+V6_OBSERVATION_VERSION = "public_history_phase_profile_v6"
+V6_TEACHER_VERSION = "calibrated_persona_posterior_continuation_v6"
+V6_DECISION_SCHEMA_VERSION = "canonical_belief_coupled_persona_v6"
+
+SUPPORTED_METHOD_VERSIONS = ("v2", "adaptive_v4", "adaptive_v5", "adaptive_v6")
 
 
 def current_contract(method_version: str = "v2") -> dict[str, str]:
@@ -24,9 +29,11 @@ def current_contract(method_version: str = "v2") -> dict[str, str]:
         BELIEF_SYSTEM_PROMPT,
         BELIEF_SYSTEM_PROMPT_V4,
         BELIEF_SYSTEM_PROMPT_V5,
+        BELIEF_SYSTEM_PROMPT_V6,
         SYSTEM_PROMPT,
         SYSTEM_PROMPT_V4,
         SYSTEM_PROMPT_V5,
+        SYSTEM_PROMPT_V6,
     )
     if method_version == "v2":
         prompts = json.dumps([SYSTEM_PROMPT, BELIEF_SYSTEM_PROMPT], ensure_ascii=False)
@@ -53,6 +60,15 @@ def current_contract(method_version: str = "v2") -> dict[str, str]:
             "observation_version": V5_OBSERVATION_VERSION,
             "teacher_version": V5_TEACHER_VERSION,
             "decision_schema_version": V5_DECISION_SCHEMA_VERSION,
+            "prompt_sha256": hashlib.sha256(prompts.encode()).hexdigest(),
+        }
+    if method_version == "adaptive_v6":
+        prompts = json.dumps([SYSTEM_PROMPT_V6, BELIEF_SYSTEM_PROMPT_V6], ensure_ascii=False)
+        return {
+            "rules_version": RULES_VERSION,
+            "observation_version": V6_OBSERVATION_VERSION,
+            "teacher_version": V6_TEACHER_VERSION,
+            "decision_schema_version": V6_DECISION_SCHEMA_VERSION,
             "prompt_sha256": hashlib.sha256(prompts.encode()).hexdigest(),
         }
     raise ValueError(f"Unsupported method_version: {method_version}")

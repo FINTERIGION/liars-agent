@@ -1,0 +1,97 @@
+# v6 策略多变陪玩与分阶段先假后真对手池配置：
+# - seen_pool: 18 类对称多样化参数原型（v5 16 类 + 2 类人类风格“先假后真清牌”与“均衡变速”原型）
+# - unseen_pool: 严格零泄露的未见高压探针（含全新未见人类诱杀探针 unseen_human_baiter）
+seen_pool:
+  description: "用于生成 v6 分阶段读人与 4 牌风陪玩教师数据的 18 类参数化策略原型"
+  agents:
+    - id: "single_tell_trapper"
+      class: "ParameterizedArchetypeBot"
+      params: { archetype_id: "single_tell_trapper" }
+    - id: "multi_tell_bluffer"
+      class: "ParameterizedArchetypeBot"
+      params: { archetype_id: "multi_tell_bluffer" }
+    - id: "ultra_honest_rock"
+      class: "ParameterizedArchetypeBot"
+      params: { archetype_id: "ultra_honest_rock" }
+    - id: "chaotic_maniac"
+      class: "ParameterizedArchetypeBot"
+      params: { archetype_id: "chaotic_maniac" }
+    - id: "paranoid_sheriff"
+      class: "ParameterizedArchetypeBot"
+      params: { archetype_id: "paranoid_sheriff" }
+    - id: "single_hunter"
+      class: "ParameterizedArchetypeBot"
+      params: { archetype_id: "single_hunter" }
+    - id: "balanced_mixed"
+      class: "ParameterizedArchetypeBot"
+      params: { archetype_id: "balanced_mixed" }
+    - id: "cautious_single_truth"
+      class: "ParameterizedArchetypeBot"
+      params: { archetype_id: "cautious_single_truth" }
+    - id: "pressure_dumper"
+      class: "ParameterizedArchetypeBot"
+      params: { archetype_id: "pressure_dumper" }
+    - id: "coward_under_fire"
+      class: "ParameterizedArchetypeBot"
+      params: { archetype_id: "coward_under_fire" }
+    - id: "desperate_gambler"
+      class: "ParameterizedArchetypeBot"
+      params: { archetype_id: "desperate_gambler" }
+    - id: "mixed_card_trapper"
+      class: "ParameterizedArchetypeBot"
+      params: { archetype_id: "mixed_card_trapper" }
+    - id: "card_counter_classic"
+      class: "ParameterizedArchetypeBot"
+      params: { archetype_id: "card_counter_classic" }
+    - id: "junk_dumper_clearer"
+      class: "ParameterizedArchetypeBot"
+      params: { archetype_id: "junk_dumper_clearer" }
+    - id: "tempo_truth_clearer"
+      class: "ParameterizedArchetypeBot"
+      params: { archetype_id: "tempo_truth_clearer" }
+    - id: "neural_single_bluffer"
+      class: "ParameterizedArchetypeBot"
+      params: { archetype_id: "neural_single_bluffer" }
+    - id: "early_junk_truth_closer"
+      class: "ParameterizedArchetypeBot"
+      params: { archetype_id: "early_junk_truth_closer" }
+    - id: "balanced_human_tempo"
+      class: "ParameterizedArchetypeBot"
+      params: { archetype_id: "balanced_human_tempo" }
+
+unseen_pool:
+  description: "v6 未见高压测试池：未见人类诱杀探针、未见高压清牌探针、极端镜像诈唬与局中变脸探针"
+  agents:
+    - id: "unseen_human_baiter"
+      class: "ParameterizedArchetypeBot"
+      params: { archetype_id: "unseen_human_baiter" }
+    - id: "unseen_adaptive_clearer"
+      class: "ParameterizedArchetypeBot"
+      params: { archetype_id: "unseen_adaptive_clearer" }
+    - id: "unseen_mirror_single_bluffer"
+      class: "ParameterizedArchetypeBot"
+      params: { archetype_id: "unseen_mirror_single_bluffer" }
+    - id: "unseen_mirror_multi_bluffer"
+      class: "ParameterizedArchetypeBot"
+      params: { archetype_id: "unseen_mirror_multi_bluffer" }
+    - id: "unseen_midgame_switcher"
+      class: "MidGameSwitcherBot"
+      params:
+        early_archetype_id: "unseen_human_baiter"
+        late_archetype_id: "unseen_mirror_single_bluffer"
+        switch_round: 4
+    - id: "card_counter"
+      class: "CardCounterBot"
+      params:
+        risk_aversion: 1.0
+        posterior_challenge_cutoff: 0.64
+
+default_matchups:
+  seen_lineup:
+    - "early_junk_truth_closer"
+    - "balanced_human_tempo"
+    - "paranoid_sheriff"
+  unseen_lineup:
+    - "unseen_human_baiter"
+    - "unseen_adaptive_clearer"
+    - "unseen_mirror_single_bluffer"

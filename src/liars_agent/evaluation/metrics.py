@@ -84,6 +84,8 @@ def compute_behavioral_profile(
 ) -> dict[str, Any]:
     """统计目标智能体的四维核心行为画像：诈唬率、被抓率、质疑率、质疑命中率."""
     total_plays = 0
+    multi_plays = 0
+    hand_clears = 0
     bluff_plays = 0
     bluff_caught = 0
     challenge_opportunities = 0
@@ -123,6 +125,11 @@ def compute_behavioral_profile(
             if action["action_type"] == "PLAY":
                 total_plays += 1
                 cards = tuple(action.get("cards", ()))
+                if len(cards) >= 2:
+                    multi_plays += 1
+                own_hand = obs.get("own_hand", [])
+                if own_hand and len(cards) == len(own_hand):
+                    hand_clears += 1
                 is_bluff = not are_cards_truthful(cards, target_rank)
                 if is_bluff:
                     bluff_plays += 1
@@ -138,6 +145,9 @@ def compute_behavioral_profile(
 
     return {
         "total_plays": total_plays,
+        "multi_plays": multi_plays,
+        "multi_play_ratio": _ratio(multi_plays, total_plays),
+        "hand_clears": hand_clears,
         "bluff_plays": bluff_plays,
         "bluff_rate": _ratio(bluff_plays, total_plays),
         "caught_when_bluffing_rate": _ratio(bluff_caught, bluff_plays),
@@ -459,3 +469,183 @@ def compute_paired_probability_metrics(
         result["paired_metrics"][key] = {"mean_a": x, "mean_b": y, "mean_diff": x-y,
                                           "ci_95_low": low, "ci_95_high": high}
     return result
+
+
+def compute_phase_challenge_diagnostics(
+    replay_dicts: list[dict[str, Any]],
+    target_agent_name: str,
+) -> dict[str, dict[str, Any]]:
+    """Non-forced challenge diagnostics stratified by claimer remaining cards & claimed count."""
+    bucket_names = (
+        "rem0_all",
+        "rem0_c3",
+        "rem1_all",
+        "rem1_c3",
+        "rem2_c1",
+        "rem2_c2",
+        "rem2_c3",
+    )
+    counts: dict[str, dict[str, int]] = {
+        name: {
+            "opps": 0,
+            "true_bluffs": 0,
+            "truth_opps": 0,
+            "challenges": 0,
+            "challenge_hits": 0,
+            "truth_false_challenges": 0,
+        }
+        for name in bucket_names
+    }
+    for bundle in replay_dicts:
+        seat_names = bundle.get("seat_agent_names", [])
+        target_seats = {idx for idx, name in enumerate(seat_names) if name == target_agent_name}
+        if not target_seats:
+            continue
+        for step in bundle.get("steps", []):
+            if step["actor_seat"] not in target_seats:
+                continue
+            obs = step["observation"]
+            last_claim = obs.get("last_claim")
+            legal_actions = obs.get("legal_actions", [])
+            if last_claim is None or len(legal_actions) <= 1:
+                continue
+            pending_bluff = step.get("pending_claim_was_bluff")
+            if not isinstance(pending_bluff, bool):
+                continue
+            rem = last_claim.get("claimer_remaining_cards")
+            cnt = last_claim.get("claimed_count")
+            matched: list[str] = []
+            if rem == 0:
+                matched.append("rem0_all")
+                if cnt == 3:
+                    matched.append("rem0_c3")
+            elif rem == 1:
+                matched.append("rem1_all")
+                if cnt == 3:
+                    matched.append("rem1_c3")
+            elif rem == 2:
+                if cnt == 1:
+                    matched.append("rem2_c1")
+                elif cnt == 2:
+                    matched.append("rem2_c2")
+                elif cnt == 3:
+                    matched.append("rem2_c3")
+            if not matched:
+                continue
+            is_ch = step["chosen_action"]["action_type"] == "CHALLENGE"
+            for name in matched:
+                b = counts[name]
+                b["opps"] += 1
+                if pending_bluff:
+                    b["true_bluffs"] += 1
+                else:
+                    b["truth_opps"] += 1
+                if is_ch:
+                    b["challenges"] += 1
+                    if pending_bluff:
+                        b["challenge_hits"] += 1
+                    else:
+                        b["truth_false_challenges"] += 1
+
+    out: dict[str, dict[str, Any]] = {}
+    for name in bucket_names:
+        b = counts[name]
+        out[name] = {
+            **b,
+            "true_bluff_rate": _ratio(b["true_bluffs"], b["opps"]),
+            "challenge_rate": _ratio(b["challenges"], b["opps"]),
+            "challenge_precision": _ratio(b["challenge_hits"], b["challenges"]),
+            "truth_false_challenge_rate": _ratio(b["truth_false_challenges"], b["truth_opps"]),
+        }
+    return out
+
+
+def compute_persona_breakdown(
+    replay_dicts: list[dict[str, Any]],
+    target_agent_name: str,
+) -> dict[str, Any]:
+    """Per-persona win rate, multi-play ratio, hand clears, and spread for v6 replays.
+
+    Safely returns empty `by_persona` and `None` spread for non-v6 models and 0-step seats.
+    """
+    agg: dict[str, dict[str, int]] = {}
+    for bundle in replay_dicts:
+        seat_names = bundle.get("seat_agent_names", [])
+        target_seats = {idx for idx, name in enumerate(seat_names) if name == target_agent_name}
+        if not target_seats:
+            continue
+        steps = bundle.get("steps", [])
+        winner_seat = bundle.get("winner_seat")
+        for seat in target_seats:
+            seat_steps = [s for s in steps if s.get("actor_seat") == seat]
+            pid: str | None = None
+            for s in seat_steps:
+                rec = s.get("decision_record") or {}
+                tag = rec.get("estimated_opponent_style")
+                if isinstance(tag, str) and tag.startswith("persona:"):
+                    cand = tag[len("persona:"):].strip()
+                    if cand:
+                        pid = cand
+                        break
+            if pid is None:
+                continue
+            entry = agg.setdefault(
+                pid,
+                {
+                    "games": 0,
+                    "wins": 0,
+                    "plays": 0,
+                    "multi_plays": 0,
+                    "multi_opp_plays": 0,
+                    "multi_opp_multi_plays": 0,
+                    "hand_clears": 0,
+                },
+            )
+            entry["games"] += 1
+            if winner_seat == seat:
+                entry["wins"] += 1
+            for s in seat_steps:
+                act = s.get("chosen_action") or {}
+                if act.get("action_type") != "PLAY":
+                    continue
+                cards = tuple(act.get("cards", ()))
+                obs = s.get("observation") or {}
+                own_hand = obs.get("own_hand", [])
+                legal_actions = obs.get("legal_actions", [])
+                had_multi_opp = any(
+                    a.get("action_type") == "PLAY" and len(a.get("cards", ())) >= 2
+                    for a in legal_actions
+                )
+                entry["plays"] += 1
+                if len(cards) >= 2:
+                    entry["multi_plays"] += 1
+                if had_multi_opp:
+                    entry["multi_opp_plays"] += 1
+                    if len(cards) >= 2:
+                        entry["multi_opp_multi_plays"] += 1
+                if own_hand and len(cards) == len(own_hand):
+                    entry["hand_clears"] += 1
+
+    by_persona: dict[str, dict[str, Any]] = {}
+    ratios: list[float] = []
+    for pid in sorted(agg):
+        e = agg[pid]
+        mpr = (
+            _ratio(e["multi_opp_multi_plays"], e["multi_opp_plays"])
+            if e["multi_opp_plays"]
+            else _ratio(e["multi_plays"], e["plays"])
+        )
+        if mpr is not None:
+            ratios.append(mpr)
+        by_persona[pid] = {
+            "games": e["games"],
+            "wins": e["wins"],
+            "win_rate": _ratio(e["wins"], e["games"]),
+            "multi_play_ratio": round(mpr, 4) if mpr is not None else None,
+            "hand_clears": e["hand_clears"],
+        }
+    spread = round(max(ratios) - min(ratios), 4) if len(ratios) >= 2 else None
+    return {
+        "by_persona": by_persona,
+        "persona_multi_play_spread": spread,
+    }

@@ -15,7 +15,9 @@ import random
 import time
 from types import SimpleNamespace
 
+from liars_agent.agents.canonical_actions import legal_action_ids_for_method
 from liars_agent.contracts import current_contract
+from liars_agent.engine.observation import PlayerObservation
 from liars_agent.experiment import read_json, read_jsonl, write_json
 from liars_agent.training.action_supervision import (
     action_target_completions, mean_action_weight, normalize_action_policy,
@@ -210,9 +212,11 @@ def check_action_supervision(run_dir: Path, *, cost_estimate: Path | None = None
 
     validation_action_tokens = 0
     validation_candidates = 0
+    method_version = config.get("method_version", "v2")
     for index, row in enumerate(grouped["val"]["action"]):
-        for action in row["observation"]["legal_actions"]:
-            completion = candidate_completion(row, action["action_id"])
+        obs = PlayerObservation.from_dict(row["observation"])
+        for action_id in legal_action_ids_for_method(obs, method_version):
+            completion = candidate_completion(row, action_id)
             validation_action_tokens += check_datum(row, completion)["input_tokens"]
             validation_candidates += 1
         if (index + 1) % 100 == 0:
@@ -241,8 +245,11 @@ def check_action_supervision(run_dir: Path, *, cost_estimate: Path | None = None
     diagnostics = select_diagnostic_rows(
         {split: [row for task in tasks.values() for row in task] for split, tasks in grouped.items()},
         seed, training.get("diagnostic_samples_per_task", 64))
-    diagnostic_action_tokens = sum(check_datum(row, candidate_completion(row, action["action_id"]))["input_tokens"]
-        for row in diagnostics["action"] for action in row["observation"]["legal_actions"])
+    diagnostic_action_tokens = sum(
+        check_datum(row, candidate_completion(row, action_id))["input_tokens"]
+        for row in diagnostics["action"]
+        for action_id in legal_action_ids_for_method(PlayerObservation.from_dict(row["observation"]), method_version)
+    )
     diagnostic_belief_tokens = sum(check_datum(row)["input_tokens"] for row in diagnostics["belief"])
     diagnostic_tokens = (diagnostic_action_tokens + diagnostic_belief_tokens) * len(plan["diagnostic_steps"])
     full_validation_tokens = (validation_action_tokens + validation_belief_tokens) * epochs
@@ -278,7 +285,7 @@ def check_action_supervision(run_dir: Path, *, cost_estimate: Path | None = None
         comparison = {"status": "matched", "path": str(estimate_path), "fields": list(accounting)}
     report = {
         "status": "passed", "scope": "local schema, source identity, tokenizer, all-answer masks, logical-state expansion and token accounting only",
-        "contract": current_contract(), "run_dir": str(run_dir), "source_check": source_check,
+        "contract": current_contract(method_version), "run_dir": str(run_dir), "source_check": source_check,
         "model": config["base_model"], "tokenizer": type(tokenizer).__name__, "tokenizer_local_files_only": True,
         "hf_offline": True, "model_api_calls": 0, "model_forwards": 0, "optimizer_steps": 0,
         "training_completed": False, "model_performance_evaluated": False,

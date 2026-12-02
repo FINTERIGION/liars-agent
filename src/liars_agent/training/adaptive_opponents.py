@@ -50,6 +50,11 @@ class ArchetypeSpec:
     # Optional v5 hand-management behaviors (default False preserves v4 bit-for-bit)
     prefer_pure_junk_bluff: bool = False
     prioritize_truth_hand_clear: bool = False
+    # Optional v6 phase-split behaviors & priors (defaults preserve v4/v5 bit-for-bit)
+    early_bluff_boost: float = 0.0
+    late_truth_lock: bool = False
+    obs_p_bluff_given_early: float | None = None
+    obs_p_bluff_given_late: float | None = None
 
 
 # 13 diverse, symmetric, non-suicidal training archetypes covering opposing count-tell directions,
@@ -385,7 +390,90 @@ ALL_V5_ARCHETYPES: tuple[ArchetypeSpec, ...] = (
     UNSEEN_MIRROR_MULTI_BLUFFER,
     UNSEEN_ADAPTIVE_CLEARER,
 )
-ARCHETYPE_BY_ID: dict[str, ArchetypeSpec] = {spec.archetype_id: spec for spec in ALL_V5_ARCHETYPES}
+
+# v6 human-like phase-split ("early junk dump, late truth clear") archetypes + unseen probe
+EARLY_JUNK_TRUTH_CLOSER = ArchetypeSpec(
+    archetype_id="early_junk_truth_closer",
+    description="先假后真清牌型：手牌>=4时高频2~3张甩纯废牌，残手<=3张锁定全真清牌，极少盲质",
+    single_bluff_when_has_truth=0.14,
+    multi_bluff_when_has_truth=0.40,
+    truth_multi_bias=0.65,
+    bluff_multi_bias=0.90,
+    challenge_threshold=0.72,
+    single_challenge_base=0.12,
+    multi_challenge_base=0.18,
+    high_risk_bluff_multiplier=0.75,
+    obs_p_multi_play=0.77,
+    obs_p_voluntary_challenge=0.17,
+    obs_p_bluff_given_single=0.25,
+    obs_p_bluff_given_multi=0.63,
+    prefer_pure_junk_bluff=True,
+    prioritize_truth_hand_clear=True,
+    early_bluff_boost=0.38,
+    late_truth_lock=True,
+    obs_p_bluff_given_early=0.75,
+    obs_p_bluff_given_late=0.23,
+)
+
+BALANCED_HUMAN_TEMPO = ArchetypeSpec(
+    archetype_id="balanced_human_tempo",
+    description="人类均衡变速型：前期2~3张真假近50/50混打抢节奏，残手留真清牌，选择性抓高疑诈唬",
+    single_bluff_when_has_truth=0.18,
+    multi_bluff_when_has_truth=0.34,
+    truth_multi_bias=0.62,
+    bluff_multi_bias=0.78,
+    challenge_threshold=0.64,
+    single_challenge_base=0.18,
+    multi_challenge_base=0.30,
+    high_risk_bluff_multiplier=0.65,
+    obs_p_multi_play=0.66,
+    obs_p_voluntary_challenge=0.24,
+    obs_p_bluff_given_single=0.21,
+    obs_p_bluff_given_multi=0.50,
+    prefer_pure_junk_bluff=True,
+    prioritize_truth_hand_clear=True,
+    early_bluff_boost=0.18,
+    late_truth_lock=True,
+    obs_p_bluff_given_early=0.45,
+    obs_p_bluff_given_late=0.33,
+)
+
+UNSEEN_HUMAN_BAITER = ArchetypeSpec(
+    archetype_id="unseen_human_baiter",
+    description="未见人类诱杀探针：前期大胆甩2~3张纯废，残手以1~3张全真清牌反钓质疑，极低误质",
+    single_bluff_when_has_truth=0.12,
+    multi_bluff_when_has_truth=0.38,
+    truth_multi_bias=0.58,
+    bluff_multi_bias=0.86,
+    challenge_threshold=0.74,
+    single_challenge_base=0.10,
+    multi_challenge_base=0.16,
+    high_risk_bluff_multiplier=0.72,
+    obs_p_multi_play=0.72,
+    obs_p_voluntary_challenge=0.15,
+    obs_p_bluff_given_single=0.25,
+    obs_p_bluff_given_multi=0.61,
+    prefer_pure_junk_bluff=True,
+    prioritize_truth_hand_clear=True,
+    early_bluff_boost=0.34,
+    late_truth_lock=True,
+    obs_p_bluff_given_early=0.68,
+    obs_p_bluff_given_late=0.29,
+)
+
+V6_TRAIN_ARCHETYPES: tuple[ArchetypeSpec, ...] = (
+    *V5_TRAIN_ARCHETYPES,
+    EARLY_JUNK_TRUTH_CLOSER,
+    BALANCED_HUMAN_TEMPO,
+)
+ALL_V6_ARCHETYPES: tuple[ArchetypeSpec, ...] = (
+    *V6_TRAIN_ARCHETYPES,
+    UNSEEN_MIRROR_SINGLE_BLUFFER,
+    UNSEEN_MIRROR_MULTI_BLUFFER,
+    UNSEEN_ADAPTIVE_CLEARER,
+    UNSEEN_HUMAN_BAITER,
+)
+ARCHETYPE_BY_ID: dict[str, ArchetypeSpec] = {spec.archetype_id: spec for spec in ALL_V6_ARCHETYPES}
 
 
 def create_v4_opponent(class_name: str, name: str | None = None, seed: int = 42, **params: Any) -> BaseAgent:
@@ -504,8 +592,16 @@ class ParameterizedArchetypeBot(BaseAgent):
             want_multi_if_truth = bool(truth_multi) and rng.random() < self.spec.truth_multi_bias
             want_multi_if_bluff = bool(bluff_multi) and rng.random() < self.spec.bluff_multi_bias
             eff_bluff_prob = p_multi_bluff if want_multi_if_bluff else p_single_bluff
+            if self.spec.late_truth_lock and len(obs.own_hand) <= 3:
+                eff_bluff_prob = min(eff_bluff_prob, 0.03)
+            elif self.spec.early_bluff_boost > 0.0 and len(obs.own_hand) >= 4:
+                eff_bluff_prob = min(0.95, eff_bluff_prob + self.spec.early_bluff_boost)
             if rng.random() < eff_bluff_prob:
-                pool = bluff_multi if (want_multi_if_bluff and bluff_multi) else (bluff_single or bluff_pool)
+                if self.spec.early_bluff_boost > 0.0 and len(obs.own_hand) >= 4 and bluff_multi:
+                    max_junk_len = max(len(a.cards) for a in bluff_multi)
+                    pool = [a for a in bluff_multi if len(a.cards) == max_junk_len]
+                else:
+                    pool = bluff_multi if (want_multi_if_bluff and bluff_multi) else (bluff_single or bluff_pool)
                 chosen = rng.choice(pool)
                 return chosen, self._record(obs, bluff_prob if obs.last_claim else None, chosen)
             pool = truth_multi if (want_multi_if_truth and truth_multi) else (truth_single or truthful)
@@ -582,6 +678,20 @@ def extract_count_conditioned_profile(obs: PlayerObservation, recent_window: int
                         bucket["m_ch"] += 1
         prev_claimed_count = ev.claimed_count if ev.action_type == "PLAY" else None
 
+    # Track strictly unchallenged early multi-card plays (excluding pending unchallenged claims).
+    early_unchallenged_multi_by_seat: dict[int, int] = {p.seat: 0 for p in obs.players_public_status}
+    for idx_ev, ev in enumerate(events):
+        if (
+            ev.action_type == "PLAY"
+            and ev.claimed_count >= 2
+            and ev.actor_remaining_cards >= 2
+            and idx_ev + 1 < len(events)
+            and events[idx_ev + 1].round_id == ev.round_id
+            and events[idx_ev + 1].action_type == "PLAY"
+            and ev.actor_seat in early_unchallenged_multi_by_seat
+        ):
+            early_unchallenged_multi_by_seat[ev.actor_seat] += 1
+
     last_play_by_round: dict[int, Any] = {}
     for ev in obs.past_public_actions:
         if ev.action_type != "PLAY":
@@ -597,6 +707,9 @@ def extract_count_conditioned_profile(obs: PlayerObservation, recent_window: int
         plays = [e for e in own_events if e.action_type == "PLAY"]
         single_plays = sum(1 for e in plays if e.claimed_count == 1)
         multi_plays = sum(1 for e in plays if e.claimed_count >= 2)
+        early_plays = sum(1 for e in plays if e.actor_remaining_cards >= 2)
+        early_multi_plays = sum(1 for e in plays if e.claimed_count >= 2 and e.actor_remaining_cards >= 2)
+        early_unchallenged_multi_plays = early_unchallenged_multi_by_seat[seat]
         opps = sum(1 for e in own_events if e.step_id > 1 and not e.forced_challenge)
         challs = sum(1 for e in own_events if e.action_type == "CHALLENGE" and not e.forced_challenge)
         chall_hits = sum(
@@ -610,24 +723,59 @@ def extract_count_conditioned_profile(obs: PlayerObservation, recent_window: int
         recent_reveals = reveals[-recent_window:]
         clear_reveals = 0
         clear_bluffs = 0
+        early_reveals = 0
+        early_bluffs = 0
+        early_multi_reveals = 0
+        early_multi_bluffs = 0
+        penultimate_multi_reveals = 0
+        penultimate_multi_bluffs = 0
+        nonclear_single_reveals = 0
+        nonclear_single_bluffs = 0
+        late_reveals = 0
+        late_bluffs = 0
         for r in reveals:
             ev = last_play_by_round.get(r.round_id)
-            if (
+            matched_ev = (
                 ev is not None
                 and ev.actor_seat == r.claimer_seat
                 and ev.claimed_count == r.claimed_count
-                and ev.actor_remaining_cards == 0
-            ):
-                clear_reveals += 1
+            )
+            if r.claimed_count == 1 and not (matched_ev and ev.actor_remaining_cards == 0):
+                nonclear_single_reveals += 1
                 if r.was_bluff:
-                    clear_bluffs += 1
+                    nonclear_single_bluffs += 1
+            if matched_ev:
+                if ev.actor_remaining_cards == 0:
+                    clear_reveals += 1
+                    if r.was_bluff:
+                        clear_bluffs += 1
+                if ev.actor_remaining_cards >= 2:
+                    early_reveals += 1
+                    if r.was_bluff:
+                        early_bluffs += 1
+                    if r.claimed_count >= 2:
+                        early_multi_reveals += 1
+                        if r.was_bluff:
+                            early_multi_bluffs += 1
+                else:
+                    late_reveals += 1
+                    if r.was_bluff:
+                        late_bluffs += 1
+                    if ev.actor_remaining_cards == 1 and r.claimed_count >= 2:
+                        penultimate_multi_reveals += 1
+                        if r.was_bluff:
+                            penultimate_multi_bluffs += 1
         ch_b = by_seat_ch[seat]
+        early_censored_multi_flag = bool(early_unchallenged_multi_plays >= 2 and early_multi_reveals == 0)
 
         profile[str(seat)] = {
             "total_plays": len(plays),
             "single_plays": single_plays,
             "multi_plays": multi_plays,
             "multi_play_rate": multi_plays / len(plays) if plays else None,
+            "early_plays": early_plays,
+            "early_multi_plays": early_multi_plays,
+            "early_unchallenged_multi_plays": early_unchallenged_multi_plays,
             "voluntary_challenges": challs,
             "challenge_opportunities": opps,
             "voluntary_challenge_rate": challs / opps if opps else None,
@@ -646,6 +794,17 @@ def extract_count_conditioned_profile(obs: PlayerObservation, recent_window: int
             "recent_bluffs": sum(1 for r in recent_reveals if r.was_bluff),
             "clear_reveals": clear_reveals,
             "clear_bluffs": clear_bluffs,
+            "early_reveals": early_reveals,
+            "early_bluffs": early_bluffs,
+            "early_multi_reveals": early_multi_reveals,
+            "early_multi_bluffs": early_multi_bluffs,
+            "penultimate_multi_reveals": penultimate_multi_reveals,
+            "penultimate_multi_bluffs": penultimate_multi_bluffs,
+            "nonclear_single_reveals": nonclear_single_reveals,
+            "nonclear_single_bluffs": nonclear_single_bluffs,
+            "late_reveals": late_reveals,
+            "late_bluffs": late_bluffs,
+            "early_censored_multi_flag": early_censored_multi_flag,
         }
     return profile
 
@@ -695,6 +854,70 @@ def render_v5_habit_focus(obs: PlayerObservation) -> str:
             lines.append(
                 f"【上家习惯焦点】Seat {cs}: 多张占比={multi_txt} | "
                 f"分桶亮牌(1张:{s_rev}, 2~3张:{m_rev}) | 近3次亮牌:{rec_rev} | 清牌亮牌:{clr_rev}"
+            )
+
+    by_seat = {p.seat: p for p in obs.players_public_status}
+    next_seat: int | None = None
+    num_seats = max(4, len(obs.players_public_status))
+    for offset in range(1, num_seats):
+        cand = (obs.observer_seat + offset) % num_seats
+        p = by_seat.get(cand)
+        if p is not None and p.alive and p.hand_count > 0:
+            next_seat = cand
+            break
+    if next_seat is not None:
+        ns = prof.get(str(next_seat))
+        if ns is None or ns["challenge_opportunities"] == 0:
+            lines.append(f"【下家质疑焦点】Seat {next_seat}: 尚无主动质疑记录")
+        else:
+            lines.append(
+                f"【下家质疑焦点】Seat {next_seat}: 主动质疑 {ns['voluntary_challenges']}/{ns['challenge_opportunities']}次"
+                f"(对1张:{ns['single_challenges']}/{ns['single_challenge_opps']}, "
+                f"对2~3张:{ns['multi_challenges']}/{ns['multi_challenge_opps']}, "
+                f"命中{ns['challenge_hits']})"
+            )
+    return "\n".join(lines)
+
+
+def render_v6_habit_focus(obs: PlayerObservation) -> str:
+    """Compact 2-line adaptive_v6 phase-split & SAD censoring focus (100% public info only)."""
+    prof = extract_count_conditioned_profile(obs, recent_window=3)
+    lines: list[str] = []
+    if obs.last_claim is not None:
+        cs = obs.last_claim.claimer_seat
+        s = prof.get(str(cs))
+        if s is None or (s["total_plays"] == 0 and s["reveals_total"] == 0):
+            lines.append(f"【上家习惯焦点】Seat {cs}: 尚无公开出牌/亮牌历史")
+        else:
+            em_rev = (
+                f"{s['early_multi_bluffs']}诈/{s['early_multi_reveals']}亮"
+                if s["early_multi_reveals"]
+                else "无"
+            )
+            clear_rev = (
+                f"{s['clear_bluffs']}诈/{s['clear_reveals']}亮"
+                if s["clear_reveals"]
+                else "无"
+            )
+            rec_rev = (
+                f"{s['recent_bluffs']}诈/{s['recent_reveals']}亮"
+                if s["recent_reveals"]
+                else "无"
+            )
+            censor_tag = (
+                " [早甩多张尚未亮牌,注意删失偏差]"
+                if s["early_censored_multi_flag"]
+                else ""
+            )
+            pen_tag = (
+                f" | 倒数手(余1)多张亮牌:{s['penultimate_multi_bluffs']}诈/{s['penultimate_multi_reveals']}亮"
+                if s["penultimate_multi_reveals"] > 0
+                else ""
+            )
+            lines.append(
+                f"【上家习惯焦点】Seat {cs}: 早甩(余>=2)多张={s['early_multi_plays']}次"
+                f"(未质{s['early_unchallenged_multi_plays']}次, 早甩多张亮牌:{em_rev}) | "
+                f"清牌(余0)亮牌:{clear_rev}{pen_tag} | 近3次亮牌:{rec_rev}{censor_tag}"
             )
 
     by_seat = {p.seat: p for p in obs.players_public_status}

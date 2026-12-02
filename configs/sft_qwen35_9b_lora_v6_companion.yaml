@@ -1,0 +1,118 @@
+experiment_name: qwen35_9b_liars_bar_adaptive_v6_companion
+method_version: adaptive_v6
+base_model: Qwen/Qwen3.5-9B
+platform: tinker
+seed: 42
+opponent_config: opponent_pools_v6_companion.yaml
+budget_limit_usd: 5000
+
+dataset:
+  total_target_samples: 10000  # 5-regime stratified (incl. 20% 1v1 duel) across 4 companion personas
+  belief_target_samples: 10000
+  num_games: 1000
+  max_games: 2000
+  workers: 8
+  batch_games: 20
+  rollout_trajectories_per_state: 24
+  min_advantage_margin: 0.03
+  human_style_seat_prob: 0.35
+  adaptive_seat_prob: 0.20
+  switcher_seat_prob: 0.15
+  posterior_recency_decay: 0.75
+  posterior_recency_weighted_shrinkage: true
+  counterfactual_train_pairs: 600  # 7 regimes incl. cf_early_bluff_late_truth & cf_persona_flip
+  split_by: game_id
+  train_ratio: 0.8
+  val_ratio: 0.1
+  history_ablation_augmentation_ratio: 0.0
+
+lora:
+  r: 16
+  train_attn: true
+  train_mlp: true
+  train_unembed: false
+
+training:
+  batch_size: 32
+  learning_rate: 2.0e-4
+  num_epochs: 3
+  max_seq_length: 16384
+  seed: 42
+  checkpoint_every_steps: 100
+  diagnostic_steps: [50, 100]
+  diagnostic_samples_per_task: 64
+  trial_verification:
+    version: trial_training_sampling_closure_v2
+    probe_per_task: 2
+    logprob_atol: 1.0e-4
+    logprob_rtol: 1.0e-4
+    min_update_delta: 1.0e-6
+    jitter_multiplier: 3.0
+  action_supervision:
+    version: canonical_mixed_equilibrium_weighted_v6
+    positive_gap_weight: 0.5
+    tie_tolerance: 1.0e-12
+    play_mix_tolerance: 0.020
+    max_mixed_play_targets: 2
+    gap_threshold: 0.05
+    target_selection: mixed_play_equilibrium_and_exact_ties_v6
+    answer_weighting: equal_share_of_state_weight
+    action_weight_normalization: train_mean
+    checkpoint_selection: val_action_set_nll
+    action_ending: first_assistant_eos_inclusive
+
+sampling:
+  temperature: 0.45
+  top_p: 0.9
+  max_new_tokens: 256
+  fallback_strategy: card_counter_safe
+
+rl:
+  loss_fn: ppo
+  loss_fn_config:
+    clip_low_threshold: 0.8
+    clip_high_threshold: 1.28
+  num_steps: 50
+  groups_per_step: 4
+  group_size: 4
+  learning_rate: 2.0e-5
+  temperature: 0.80
+  top_p: 0.95
+  win_weight: 0.50
+  round_survival_weight: 0.05
+  gamma: 0.90
+  challenge_hit_bonus: 0.12  # PersonaSpec default (overridden per persona in v6_personas.py, e.g. adaptive_hunter=0.16)
+  truth_challenge_hit_bonus: 0.0
+  low_belief_panic_miss_penalty: -0.15
+  caught_bluff_penalty: 0.0
+  forced_trap_bonus: 0.12  # PersonaSpec default (overridden per persona in v6_personas.py)
+  causal_shot_penalty: -0.10
+  challenge_miss_penalty: -0.05
+  monotony_penalty: -0.08
+  use_aivat_win: true
+  min_advantage_std: 0.12
+  fallback_penalty: -1.0
+  clip_advantage: 3.0
+  belief_aux_batch_size: 8
+  belief_aux_weight: 0.25
+  on_policy_belief_ratio: 0.50
+  belief_reward_scale: 0.60
+  action_aux_batch_size: 8
+  action_aux_weight: 0.15
+  human_style_opponent_prob: 0.35
+  posterior_opponent_prob: 0.20
+  switcher_opponent_prob: 0.15
+  self_play_opponent_prob: 0.25
+  rollout_workers: 4
+  eval_every_steps: 10
+  eval_blocks: 8
+  eval_temperature: 0.45
+  min_val_truth_challenges: 2
+  checkpoint_every_steps: 10
+
+evaluation:
+  num_blocks: 45
+  bootstrap_samples: 10000
+  unseen_belief_samples: 1000
+  unseen_belief_max_games: 1000
+  endgame_coverage_dir: endgame_coverage

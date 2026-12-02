@@ -17,7 +17,7 @@ from liars_agent.agents.base import describe_action
 from liars_agent.agents.prompt_builder import (
     SYSTEM_PROMPT, BELIEF_SYSTEM_PROMPT, build_user_prompt, build_bluff_user_prompt,
 )
-from liars_agent.contracts import current_contract, require_contract
+from liars_agent.contracts import current_contract, require_contract, require_supported_contract
 from liars_agent.engine.observation import PlayerObservation
 from liars_agent.engine.replay import GameReplayBundle, verify_replay_determinism
 from liars_agent.engine.state import LiarsBarEngine, _derive_seed
@@ -52,11 +52,13 @@ def _write_json(path: Path, data: dict) -> None:
 def source_game_identity(source_run: str | Path) -> tuple[set[str], set[int]]:
     """Read source identities without rerunning the main dataset's game checks."""
     source = Path(source_run)
-    require_contract(json.loads((source / "config.json").read_text()), "source run")
+    require_supported_contract(json.loads((source / "config.json").read_text()), "source run")
     partition = json.loads((source / "dataset/game_splits.json").read_text())
     if "game_splits" in partition:
         partition = partition["game_splits"]
-    ids = {game for split in ("train", "val", "test") for game in partition[split]}
+    train_ids = set(partition["train"])
+    non_train_ids = {game for split in ("val", "test") for game in partition[split]}
+    ids = train_ids | non_train_ids
     recorded_ids, seeds = set(), set()
     paths = sorted((source / "dataset/batches").glob("replays_*.jsonl"))
     if not paths:
@@ -65,8 +67,14 @@ def source_game_identity(source_run: str | Path) -> tuple[set[str], set[int]]:
         for replay in _read_jsonl(path):
             recorded_ids.add(replay["game_id"])
             seeds.add(replay["game_seed"])
-    if not ids <= recorded_ids:
-        raise ValueError("Source split IDs are missing from the source replay files.")
+    missing_ids = ids - recorded_ids
+    if missing_ids:
+        unexpected_missing = {
+            gid for gid in missing_ids
+            if gid in non_train_ids or not str(gid).startswith(("cf_v4_", "cf_v5_", "cf_v6_"))
+        }
+        if unexpected_missing:
+            raise ValueError("Source split IDs are missing from the source replay files.")
     return ids | recorded_ids, seeds
 
 
