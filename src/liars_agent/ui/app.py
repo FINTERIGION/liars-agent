@@ -7,6 +7,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 import fcntl
 import html
+import importlib
 import json
 import os
 from pathlib import Path
@@ -123,22 +124,59 @@ def configured_agent_factory(config: dict[str, Any], *, prewarm: bool = False) -
                 )
             return backend
 
-    if prewarm and config.get("base_model"):
-        def _warm():
+    prewarm_started = False
+    prewarm_lock = threading.Lock()
+
+    def start_prewarm() -> threading.Thread | None:
+        nonlocal prewarm_started
+        if not config.get("base_model"):
+            return None
+        with prewarm_lock:
+            if prewarm_started:
+                return None
+            prewarm_started = True
+        # Construct TinkerBackend and pre-import lazy dependencies on the caller
+        # thread before spawning the worker thread so prewarming cannot deadlock
+        # with Gradio/FastAPI on Python module import locks (e.g. pydantic.v1).
+        try:
+            warm_backend = _get_backend()
+        except Exception:
+            with prewarm_lock:
+                prewarm_started = False
+            return None
+        try:
+            from transformers import AutoTokenizer  # noqa: F401
+        except Exception:
+            pass
+        for mod_name in (
+            "tinker.lib.retry_handler",
+            "tinker.lib.public_interfaces.sampling_client",
+            "tinker.resources.service",
+            "tinker.resources.sampling",
+            "tinker.resources.futures",
+        ):
             try:
-                b = _get_backend()
-                _ = b.tokenizer
-                b.preflight()
+                importlib.import_module(mod_name)
+            except Exception:
+                pass
+
+        def _warm() -> None:
+            try:
+                _ = warm_backend.tokenizer
+                warm_backend.preflight()
                 for key in ("rl_adapter", "rl_v2_adapter", "sft_adapter", "rs_adapter"):
                     path_val = config.get(key)
                     if path_val and Path(path_val).exists():
                         meta = json.loads(Path(path_val).read_text(encoding="utf-8"))
                         sp = meta.get("sampler_path")
                         if isinstance(sp, str) and sp.startswith("tinker://"):
-                            b.sampling_client(sp)
+                            warm_backend.sampling_client(sp)
             except Exception:
                 pass
-        threading.Thread(target=_warm, daemon=True).start()
+
+        thread = threading.Thread(target=_warm, daemon=True)
+        thread.start()
+        return thread
 
     def factory(spec: str, seed: int) -> BaseAgent:
         if spec == "small_classifier":
@@ -183,6 +221,9 @@ def configured_agent_factory(config: dict[str, Any], *, prewarm: bool = False) -
             persona_scheduler=scheduler,
         )
 
+    setattr(factory, "start_prewarm", start_prewarm)
+    if prewarm:
+        start_prewarm()
     return factory
 
 
@@ -825,7 +866,7 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
     import gradio as gr
 
     config = dict(model_config or {})
-    agent_factory = configured_agent_factory(config, prewarm=prewarm) if config else build_agent_by_spec
+    agent_factory = configured_agent_factory(config, prewarm=False) if config else build_agent_by_spec
     is_v6_ui = config.get("method_version") == "adaptive_v6"
     ai_choices = list(RULE_CHOICES)
     if config.get("classifier_weights"):
@@ -1100,6 +1141,8 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
         preset_mixed_btn.click(preset_mixed, [], [s0, s1, s2, s3], api_name=False)
         preset_hard_btn.click(preset_hard, [], [s0, s1, s2, s3], api_name=False)
         preset_rule_btn.click(preset_rule, [], [s0, s1, s2, s3], api_name=False)
+    if prewarm and hasattr(agent_factory, "start_prewarm"):
+        agent_factory.start_prewarm()
     return demo
 
 
@@ -1133,6 +1176,11 @@ def launch_ui(
     auth: tuple[str, str] | list[tuple[str, str]] | None = None,
     auth_message: str | None = None,
 ) -> None:
+    for mod_name in ("gradio.http_server", "uvicorn"):
+        try:
+            importlib.import_module(mod_name)
+        except Exception:
+            pass
     demo = create_ui(model_config, log_path=log_path, prewarm=True)
     demo.queue(default_concurrency_limit=8).launch(
         server_name=host,

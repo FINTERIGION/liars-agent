@@ -1,6 +1,10 @@
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
+import threading
 import unittest
 from dataclasses import asdict
 from unittest.mock import patch
@@ -219,6 +223,196 @@ class SessionTests(unittest.TestCase):
             steps += 1
         self.assertGreaterEqual(steps, 0)
         self.assertEqual(s_stream.get_current_view()["observation"], s_sync.get_current_view()["observation"])
+
+    def test_prewarm_constructs_backend_on_caller_thread_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter_path = Path(tmp) / "rl_meta.json"
+            adapter_path.write_text(
+                json.dumps({"sampler_path": "tinker://run:train:0/sampler_weights/rl-step-0030"}),
+                encoding="utf-8",
+            )
+            config = {
+                "contract": current_contract("adaptive_v6"),
+                "method_version": "adaptive_v6",
+                "base_model": "Qwen/Qwen3.5-9B",
+                "budget_path": str(Path(tmp) / "budget.jsonl"),
+                "budget_limit_usd": 10,
+                "rl_adapter": str(adapter_path),
+                "sampling": {
+                    "temperature": 0.45,
+                    "top_p": 0.9,
+                    "max_new_tokens": 256,
+                    "fallback_strategy": "card_counter_safe",
+                },
+            }
+            events: list[tuple[str, int]] = []
+            done = threading.Event()
+            caller_tid = threading.get_ident()
+            fail_once = {"fail": True}
+
+            class FakeBackend:
+                def __init__(self, **kwargs):
+                    if fail_once["fail"]:
+                        fail_once["fail"] = False
+                        raise RuntimeError("transient backend init error")
+                    events.append(("init", threading.get_ident()))
+
+                @property
+                def tokenizer(self):
+                    events.append(("tokenizer", threading.get_ident()))
+                    return object()
+
+                def preflight(self):
+                    events.append(("preflight", threading.get_ident()))
+
+                def sampling_client(self, sp):
+                    events.append((f"sampling_client:{sp}", threading.get_ident()))
+                    done.set()
+
+            with patch("liars_agent.training.tinker_backend.TinkerBackend", FakeBackend):
+                factory = configured_agent_factory(config, prewarm=False)
+                # First call fails during backend construction and must release the latch.
+                self.assertIsNone(factory.start_prewarm())
+                # Second call succeeds, spawns a daemon worker thread, and third call is idempotent.
+                worker = factory.start_prewarm()
+                self.assertIsInstance(worker, threading.Thread)
+                self.assertIsNone(factory.start_prewarm())
+                self.assertTrue(done.wait(timeout=5.0), "Background prewarm did not finish in time")
+                worker.join(timeout=5.0)
+                self.assertFalse(worker.is_alive())
+
+            event_names = [name for name, _ in events]
+            self.assertEqual(
+                event_names,
+                [
+                    "init",
+                    "tokenizer",
+                    "preflight",
+                    "sampling_client:tinker://run:train:0/sampler_weights/rl-step-0030",
+                ],
+            )
+            self.assertEqual(events[0][1], caller_tid)
+            for _, tid in events[1:]:
+                self.assertNotEqual(tid, caller_tid)
+
+    def test_create_ui_prewarm_defers_until_after_blocks_and_avoids_import_deadlock(self):
+        try:
+            import gradio as gr
+        except ImportError:
+            self.skipTest("Install the UI extra to exercise Gradio construction")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            config = {
+                "contract": current_contract("adaptive_v6"),
+                "method_version": "adaptive_v6",
+                "base_model": "Qwen/Qwen3.5-9B",
+                "budget_path": str(Path(tmp) / "budget.jsonl"),
+                "budget_limit_usd": 10,
+                "sampling": {
+                    "temperature": 0.45,
+                    "top_p": 0.9,
+                    "max_new_tokens": 256,
+                    "fallback_strategy": "card_counter_safe",
+                },
+            }
+            order: list[str] = []
+            prewarm_done = threading.Event()
+            orig_exit = gr.Blocks.__exit__
+
+            def tracked_exit(self_blk, *args, **kwargs):
+                res = orig_exit(self_blk, *args, **kwargs)
+                order.append("blocks_exit")
+                return res
+
+            class FakeBackend:
+                def __init__(self, **kwargs):
+                    order.append("backend_init")
+
+                @property
+                def tokenizer(self):
+                    return object()
+
+                def preflight(self):
+                    prewarm_done.set()
+
+            with patch.dict(os.environ, {"GRADIO_ANALYTICS_ENABLED": "False"}), patch.object(
+                gr.Blocks, "__exit__", tracked_exit
+            ), patch("liars_agent.training.tinker_backend.TinkerBackend", FakeBackend):
+                demo = create_ui(config, prewarm=True)
+                self.assertTrue(prewarm_done.wait(timeout=5.0), "Background prewarm did not finish")
+            self.assertIsNotNone(demo)
+            self.assertEqual(order, ["blocks_exit", "backend_init"])
+
+            # Fresh-process check reproducing true cold-start gradio + tinker + transformers
+            # imports with prewarm=True, strict offline/no-credential isolation, and
+            # non-vacuous assertions verifying eager module loading + worker completion.
+            cold_probe = "\n".join(
+                [
+                    "import importlib, sys, threading",
+                    "from unittest.mock import patch",
+                    "from liars_agent.contracts import current_contract",
+                    "import liars_agent.training.tinker_backend as tb",
+                    "from liars_agent.ui.app import create_ui",
+                    "assert 'tinker' not in sys.modules",
+                    "assert 'gradio' not in sys.modules",
+                    "assert 'pydantic.v1' not in sys.modules",
+                    "assert 'transformers.models.auto.tokenization_auto' not in sys.modules",
+                    "spawned = []",
+                    "orig_start = threading.Thread.start",
+                    "def tracked_start(self):",
+                    "    spawned.append(self)",
+                    "    return orig_start(self)",
+                    "worker_hits = []",
+                    "def fake_tokenizer(self):",
+                    "    assert 'transformers.models.auto.tokenization_auto' in sys.modules",
+                    "    worker_hits.append('tokenizer')",
+                    "    return object()",
+                    "def fake_preflight(self):",
+                    "    worker_hits.append('preflight')",
+                    "    raise RuntimeError('offline-probe-stop')",
+                    "cfg = {",
+                    "    'contract': current_contract('adaptive_v6'),",
+                    "    'method_version': 'adaptive_v6',",
+                    "    'base_model': 'Qwen/Qwen3.5-9B',",
+                    f"    'budget_path': {repr(str(Path(tmp) / 'b.jsonl'))},",
+                    "    'budget_limit_usd': 10,",
+                    "    'sampling': {'temperature': 0.45, 'top_p': 0.9, 'max_new_tokens': 256, 'fallback_strategy': 'card_counter_safe'},",
+                    "}",
+                    "with patch.object(threading.Thread, 'start', tracked_start), \\",
+                    "     patch.object(tb.TinkerBackend, 'tokenizer', property(fake_tokenizer)), \\",
+                    "     patch.object(tb.TinkerBackend, 'preflight', fake_preflight):",
+                    "    demo = create_ui(cfg, prewarm=True)",
+                    "    assert 'gradio' in sys.modules",
+                    "    assert 'pydantic.v1' in sys.modules",
+                    "    assert 'tinker' in sys.modules",
+                    "    assert 'tinker.lib.retry_handler' in sys.modules",
+                    "    assert 'transformers.models.auto.tokenization_auto' in sys.modules",
+                    "    assert len(spawned) == 1, f'expected 1 prewarm thread, got {len(spawned)}'",
+                    "    importlib.import_module('gradio.http_server')",
+                    "    importlib.import_module('uvicorn')",
+                    "    demo.queue(default_concurrency_limit=8)",
+                    "    spawned[0].join(timeout=15.0)",
+                    "    assert not spawned[0].is_alive(), 'prewarm thread hung'",
+                    "assert worker_hits == ['tokenizer', 'preflight'], f'unexpected worker_hits={worker_hits}'",
+                ]
+            )
+            env = dict(os.environ)
+            env["HOME"] = tmp
+            env["TINKER_API_KEY"] = ""
+            env["TINKER_CREDENTIAL_CMD"] = ""
+            env["HF_HUB_OFFLINE"] = "1"
+            env["TRANSFORMERS_OFFLINE"] = "1"
+            env["HF_HUB_DISABLE_TELEMETRY"] = "1"
+            env["GRADIO_ANALYTICS_ENABLED"] = "False"
+            proc = subprocess.run(
+                [sys.executable, "-c", cold_probe],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=60,
+            )
+            self.assertEqual(proc.returncode, 0, msg=f"stderr:\n{proc.stderr}")
+            self.assertNotIn("_DeadlockError", proc.stderr)
 
 
 if __name__ == "__main__":
