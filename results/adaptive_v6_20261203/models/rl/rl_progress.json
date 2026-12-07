@@ -1,0 +1,40 @@
+{
+  "contract": {
+    "rules_version": "liars_bar_research_v2",
+    "observation_version": "public_history_phase_profile_v6",
+    "teacher_version": "calibrated_persona_posterior_continuation_v6",
+    "decision_schema_version": "canonical_belief_coupled_persona_v6",
+    "prompt_sha256": "b462dbc01ec66b5d3fb4f77af89c90ac6cf426d369228769f954640b40a94118"
+  },
+  "source_state_path": "tinker://2e6199c3-b396-5959-836f-a561e3ae1f9e:train:0/weights/sft-epoch-3",
+  "loss_fn": "ppo",
+  "completed_steps": 50,
+  "state_path": "tinker://22891c2a-84ca-5a49-b282-55d3d23931a5:train:0/weights/rl-final",
+  "sampler_path": "tinker://22891c2a-84ca-5a49-b282-55d3d23931a5:train:0/sampler_weights/rl-final",
+  "best_checkpoint": {
+    "step": 30,
+    "win_rate": 0.5,
+    "aivat_win_rate": 0.4737,
+    "duel_1v1_win_rate": 0.7273,
+    "challenge_hit_rate": 0.7483,
+    "truth_card_challenges": 81,
+    "truth_card_challenge_hit_rate": 0.7778,
+    "multi_play_ratio": 0.3924,
+    "multi_bluff_rate": 0.3161,
+    "hand_clears": 13,
+    "inline_belief_count": 451,
+    "inline_brier": 0.2317,
+    "inline_auc": 0.6712,
+    "vs_clearer_inline_auc": 0.8167,
+    "persona_multi_play_spread": 0.7199,
+    "rem0_truth_opps": 18,
+    "rem0_truth_false_challenge_rate": 0.0,
+    "rem0_c3_truth_opps": 11,
+    "rem0_c3_truth_false_challenge_rate": 0.0,
+    "rem2_c1_truth_opps": 10,
+    "rem2_c1_truth_false_challenge_rate": 0.3,
+    "fallback_rate": 0.0,
+    "state_path": "tinker://22891c2a-84ca-5a49-b282-55d3d23931a5:train:0/weights/rl-step-0030",
+    "sampler_path": "tinker://22891c2a-84ca-5a49-b282-55d3d23931a5:train:0/sampler_weights/rl-step-0030"
+  }
+}

@@ -1,0 +1,63 @@
+[transformers] PyTorch was not found. Models won't be available and only tokenizers, configuration and file/data utilities can be used.
+[RL step 001/50] win= 18.8% datums=225 fb= 0.0% chal_hit=0.6346 tr_ch=13/28 clr=9 spent=$320.95
+[RL step 002/50] win= 31.2% datums=310 fb= 0.0% chal_hit=0.5821 tr_ch=26/41 clr=14 spent=$322.77
+[RL step 003/50] win= 18.8% datums=195 fb= 0.0% chal_hit=0.6923 tr_ch=13/21 clr=7 spent=$323.89
+[RL step 004/50] win= 43.8% datums=241 fb= 0.0% chal_hit=0.74 tr_ch=21/28 clr=4 spent=$325.42
+[RL step 005/50] win=  6.2% datums=159 fb= 0.0% chal_hit=0.6444 tr_ch=25/40 clr=11 spent=$326.43
+[RL step 006/50] win= 50.0% datums=189 fb= 0.0% chal_hit=0.8103 tr_ch=35/40 clr=7 spent=$327.38
+[RL step 007/50] win= 25.0% datums=221 fb= 0.0% chal_hit=0.7544 tr_ch=13/16 clr=4 spent=$328.66
+[RL step 008/50] win= 62.5% datums=360 fb= 0.0% chal_hit=0.7073 tr_ch=22/30 clr=21 spent=$330.73
+[RL step 009/50] win= 56.2% datums=306 fb= 0.0% chal_hit=0.775 tr_ch=20/28 clr=6 spent=$332.51
+[RL step 010/50] win=  6.2% val_win= 40.6% val_tr_ch=87 val_aivat= 38.6% val_multi=38.7% val_brier=0.2290 val_auc=0.675 datums=286 fb= 0.0% chal_hit=0.5231 tr_ch=13/29 clr=10 spent=$334.47
+[RL step 011/50] win= 31.2% datums=199 fb= 0.0% chal_hit=0.8947 tr_ch=19/22 clr=11 spent=$335.65
+[RL step 012/50] win= 31.2% datums=220 fb= 0.0% chal_hit=0.5974 tr_ch=28/45 clr=4 spent=$336.80
+[RL step 013/50] win= 25.0% datums=214 fb= 0.0% chal_hit=0.642 tr_ch=36/53 clr=2 spent=$337.94
+[RL step 014/50] win= 25.0% datums=174 fb= 0.0% chal_hit=0.5455 tr_ch=10/18 clr=2 spent=$339.02
+[RL step 015/50] win= 31.2% datums=295 fb= 0.0% chal_hit=0.5 tr_ch=15/34 clr=11 spent=$340.58
+[RL step 016/50] win= 43.8% datums=294 fb= 0.0% chal_hit=0.5513 tr_ch=28/41 clr=9 spent=$342.15
+[RL step 017/50] win= 37.5% datums=181 fb= 0.0% chal_hit=0.5 tr_ch=16/25 clr=3 spent=$343.16
+[RL step 018/50] win= 18.8% datums=187 fb= 0.0% chal_hit=0.4211 tr_ch=6/14 clr=1 spent=$344.31
+[RL step 019/50] win=  6.2% datums=190 fb= 0.0% chal_hit=0.561 tr_ch=15/21 clr=6 spent=$345.56
+[RL step 020/50] win=  6.2% val_win= 53.1% val_tr_ch=81 val_aivat= 48.8% val_multi=36.8% val_brier=0.2184 val_auc=0.710 datums=202 fb= 0.0% chal_hit=0.5319 tr_ch=3/10 clr=10 spent=$347.24
+[RL step 021/50] win= 37.5% datums=302 fb= 0.0% chal_hit=0.7079 tr_ch=41/56 clr=13 spent=$348.96
+[RL step 022/50] win= 25.0% datums=269 fb= 0.0% chal_hit=0.7885 tr_ch=21/25 clr=9 spent=$350.37
+[RL step 023/50] win= 37.5% datums=215 fb= 0.0% chal_hit=0.6226 tr_ch=16/27 clr=8 spent=$351.53
+[RL step 024/50] win= 50.0% datums=232 fb= 0.0% chal_hit=0.75 tr_ch=23/32 clr=7 spent=$352.75
+[RL step 025/50] win=  6.2% datums=92 fb= 0.0% chal_hit=0.4545 tr_ch=5/13 clr=2 spent=$353.45
+[RL step 026/50] win= 18.8% datums=262 fb= 0.0% chal_hit=0.5 tr_ch=6/11 clr=10 spent=$354.95
+[RL step 027/50] win= 56.2% datums=193 fb= 0.0% chal_hit=0.6452 tr_ch=31/42 clr=2 spent=$356.08
+[RL step 028/50] win=  6.2% datums=183 fb= 0.0% chal_hit=0.58 tr_ch=11/19 clr=3 spent=$357.20
+[RL step 029/50] win= 43.8% datums=348 fb= 0.0% chal_hit=0.6234 tr_ch=25/34 clr=5 spent=$359.27
+[RL step 030/50] win= 50.0% val_win= 50.0% val_tr_ch=81 val_aivat= 47.4% val_multi=39.2% val_brier=0.2317 val_auc=0.671 datums=278 fb= 0.0% chal_hit=0.6615 tr_ch=18/25 clr=5 spent=$361.49
+[RL step 031/50] win= 18.8% datums=116 fb= 0.0% chal_hit=0.7838 tr_ch=18/25 clr=2 spent=$362.33
+[RL step 032/50] win= 25.0% datums=222 fb= 0.0% chal_hit=0.5526 tr_ch=6/14 clr=8 spent=$363.59
+[RL step 033/50] win= 56.2% datums=216 fb= 0.0% chal_hit=0.7627 tr_ch=19/25 clr=6 spent=$364.78
+[RL step 034/50] win= 12.5% datums=302 fb= 0.0% chal_hit=0.6329 tr_ch=24/37 clr=8 spent=$366.52
+[RL step 035/50] win= 25.0% datums=198 fb= 0.0% chal_hit=0.6739 tr_ch=8/16 clr=5 spent=$367.57
+[RL step 036/50] win= 25.0% datums=378 fb= 0.0% chal_hit=0.6486 tr_ch=15/22 clr=17 spent=$369.59
+[RL step 037/50] win= 43.8% datums=301 fb= 0.0% chal_hit=0.6962 tr_ch=20/24 clr=8 spent=$371.19
+[RL step 038/50] win= 56.2% datums=357 fb= 0.0% chal_hit=0.7245 tr_ch=42/51 clr=11 spent=$373.36
+[RL step 039/50] win= 62.5% datums=273 fb= 0.0% chal_hit=0.7164 tr_ch=19/23 clr=10 spent=$374.81
+[RL step 040/50] win= 68.8% val_win= 53.1% val_tr_ch=83 val_aivat= 50.5% val_multi=37.6% val_brier=0.2260 val_auc=0.684 datums=265 fb= 0.0% chal_hit=0.7708 tr_ch=45/62 clr=4 spent=$376.60
+[RL step 041/50] win= 31.2% datums=268 fb= 0.0% chal_hit=0.5763 tr_ch=14/28 clr=3 spent=$378.21
+[RL step 042/50] win= 56.2% datums=229 fb= 0.0% chal_hit=0.6481 tr_ch=22/30 clr=5 spent=$379.48
+[RL step 043/50] win= 43.8% datums=261 fb= 0.0% chal_hit=0.7541 tr_ch=28/34 clr=12 spent=$381.03
+[RL step 044/50] win= 56.2% datums=228 fb= 0.0% chal_hit=0.6885 tr_ch=20/26 clr=2 spent=$382.24
+[RL step 045/50] win= 81.2% datums=308 fb= 0.0% chal_hit=0.8218 tr_ch=53/57 clr=8 spent=$384.09
+[RL step 046/50] win= 12.5% datums=233 fb= 0.0% chal_hit=0.6585 tr_ch=10/12 clr=5 spent=$385.47
+[RL step 047/50] win= 12.5% datums=201 fb= 0.0% chal_hit=0.4706 tr_ch=2/12 clr=3 spent=$386.54
+[RL step 048/50] win= 31.2% datums=331 fb= 0.0% chal_hit=0.5 tr_ch=10/20 clr=12 spent=$388.43
+[RL step 049/50] win= 31.2% datums=273 fb= 0.0% chal_hit=0.6094 tr_ch=7/8 clr=8 spent=$389.99
+[RL step 050/50] win= 75.0% val_win= 53.1% val_tr_ch=84 val_aivat= 50.0% val_multi=37.2% val_brier=0.2264 val_auc=0.684 datums=216 fb= 0.0% chal_hit=0.9385 tr_ch=18/20 clr=1 spent=$391.60
+{
+  "output_dir": "/root/liars-agent/outputs/runs/adaptive_v6_20261203",
+  "stages": {
+    "data": "complete",
+    "estimate": "complete",
+    "estimate_trial": "running",
+    "sft_trial": "trial_complete",
+    "sft": "complete",
+    "rl": "complete"
+  },
+  "real_experiments": "pending"
+}

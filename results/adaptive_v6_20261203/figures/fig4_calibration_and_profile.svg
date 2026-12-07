@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 490" width="920" height="490" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #ffffff;">
+  <title>图4：诈唬信念概率校准曲线 (左) 与四维策略行为画像 (右)</title>
+  <rect width="920" height="490" fill="#ffffff" rx="8"/>
+  <text x="460" y="34" text-anchor="middle" font-size="18" font-weight="700" fill="#1e293b">图4：诈唬信念概率校准曲线 (左) 与四维策略行为画像 (右)</text>
+  <rect x="75" y="80" width="320" height="300" fill="#f8fafc" stroke="#cbd5e1"/>
+  <line x1="75" y1="380" x2="395" y2="80" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="5,5"/>
+  <text x="235" y="414" text-anchor="middle" font-size="12" fill="#334155">模型预测诈唬概率 (Predicted Bluff Prob)</text>
+  <text x="235" y="70" text-anchor="middle" font-size="13" font-weight="600" fill="#0f172a">LoRA ECE=0.019 vs Zero-Shot ECE=0.188</text>
+  <circle cx="112" cy="247" r="4.5" fill="#ef4444"/>
+  <text x="118" y="242" font-size="10" fill="#ef4444">n=271</text>
+  <circle cx="166" cy="239" r="4.5" fill="#ef4444"/>
+  <text x="172" y="234" font-size="10" fill="#ef4444">n=338</text>
+  <circle cx="235" cy="239" r="4.5" fill="#ef4444"/>
+  <text x="241" y="234" font-size="10" fill="#ef4444">n=199</text>
+  <circle cx="299" cy="219" r="4.5" fill="#ef4444"/>
+  <text x="305" y="214" font-size="10" fill="#ef4444">n=156</text>
+  <circle cx="349" cy="170" r="4.5" fill="#ef4444"/>
+  <text x="355" y="165" font-size="10" fill="#ef4444">n=37</text>
+  <polyline fill="none" stroke="#ef4444" stroke-width="2.5" points="112,247 166,239 235,239 299,219 349,170"/>
+  <circle cx="118" cy="334" r="4.5" fill="#16a34a"/>
+  <text x="124" y="329" font-size="10" fill="#16a34a">n=96</text>
+  <circle cx="160" cy="295" r="4.5" fill="#16a34a"/>
+  <text x="166" y="290" font-size="10" fill="#16a34a">n=341</text>
+  <circle cx="241" cy="229" r="4.5" fill="#16a34a"/>
+  <text x="247" y="224" font-size="10" fill="#16a34a">n=261</text>
+  <circle cx="305" cy="156" r="4.5" fill="#16a34a"/>
+  <text x="311" y="151" font-size="10" fill="#16a34a">n=170</text>
+  <circle cx="352" cy="126" r="4.5" fill="#16a34a"/>
+  <text x="358" y="121" font-size="10" fill="#16a34a">n=133</text>
+  <polyline fill="none" stroke="#16a34a" stroke-width="2.5" points="118,334 160,295 241,229 305,156 352,126"/>
+  <circle cx="95" cy="100" r="5" fill="#ef4444"/><text x="107" y="104" font-size="12" fill="#1e293b">Zero-Shot n=1001/1001</text>
+  <circle cx="95" cy="120" r="5" fill="#16a34a"/><text x="107" y="124" font-size="12" fill="#1e293b">LoRA-SFT n=1001/1001</text>
+  <text x="235" y="455" text-anchor="middle" font-size="11" fill="#475569">同一冻结观测集</text>
+  <line x1="480" y1="380" x2="870" y2="380" stroke="#334155" stroke-width="1.5"/>
+  <line x1="480" y1="80" x2="480" y2="380" stroke="#334155" stroke-width="1.5"/>
+  <text x="675" y="70" text-anchor="middle" font-size="13" font-weight="600" fill="#0f172a">四维策略行为画像对比</text>
+  <rect x="492.0" y="202" width="22" height="178" fill="#ef4444" rx="2"/>
+  <text x="503.0" y="197" text-anchor="middle" font-size="10" fill="#1e293b">59%</text>
+  <text x="503.0" y="393" text-anchor="middle" font-size="8" fill="#475569">n=1746</text>
+  <rect x="517.0" y="308" width="22" height="72" fill="#f59e0b" rx="2"/>
+  <text x="528.0" y="303" text-anchor="middle" font-size="10" fill="#1e293b">24%</text>
+  <text x="528.0" y="393" text-anchor="middle" font-size="8" fill="#475569">n=2182</text>
+  <rect x="542.0" y="258" width="22" height="122" fill="#2563eb" rx="2"/>
+  <text x="553.0" y="253" text-anchor="middle" font-size="10" fill="#1e293b">41%</text>
+  <text x="553.0" y="393" text-anchor="middle" font-size="8" fill="#475569">n=1834</text>
+  <text x="528" y="412" text-anchor="middle" font-size="12" font-weight="600" fill="#1e293b">诈唬率</text>
+  <rect x="590.0" y="241" width="22" height="139" fill="#ef4444" rx="2"/>
+  <text x="601.0" y="236" text-anchor="middle" font-size="10" fill="#1e293b">46%</text>
+  <text x="601.0" y="393" text-anchor="middle" font-size="8" fill="#475569">n=1038</text>
+  <rect x="615.0" y="295" width="22" height="85" fill="#f59e0b" rx="2"/>
+  <text x="626.0" y="290" text-anchor="middle" font-size="10" fill="#1e293b">28%</text>
+  <text x="626.0" y="393" text-anchor="middle" font-size="8" fill="#475569">n=528</text>
+  <rect x="640.0" y="300" width="22" height="80" fill="#2563eb" rx="2"/>
+  <text x="651.0" y="295" text-anchor="middle" font-size="10" fill="#1e293b">27%</text>
+  <text x="651.0" y="393" text-anchor="middle" font-size="8" fill="#475569">n=749</text>
+  <text x="626" y="412" text-anchor="middle" font-size="12" font-weight="600" fill="#1e293b">诈唬被抓率</text>
+  <rect x="687.0" y="344" width="22" height="36" fill="#ef4444" rx="2"/>
+  <text x="698.0" y="339" text-anchor="middle" font-size="10" fill="#1e293b">12%</text>
+  <text x="698.0" y="393" text-anchor="middle" font-size="8" fill="#475569">n=1396</text>
+  <rect x="712.0" y="295" width="22" height="85" fill="#f59e0b" rx="2"/>
+  <text x="723.0" y="290" text-anchor="middle" font-size="10" fill="#1e293b">29%</text>
+  <text x="723.0" y="393" text-anchor="middle" font-size="8" fill="#475569">n=2433</text>
+  <rect x="737.0" y="292" width="22" height="88" fill="#2563eb" rx="2"/>
+  <text x="748.0" y="287" text-anchor="middle" font-size="10" fill="#1e293b">30%</text>
+  <text x="748.0" y="393" text-anchor="middle" font-size="8" fill="#475569">n=1950</text>
+  <text x="723" y="412" text-anchor="middle" font-size="12" font-weight="600" fill="#1e293b">主动质疑率</text>
+  <rect x="785.0" y="182" width="22" height="198" fill="#ef4444" rx="2"/>
+  <text x="796.0" y="177" text-anchor="middle" font-size="10" fill="#1e293b">66%</text>
+  <text x="796.0" y="393" text-anchor="middle" font-size="8" fill="#475569">n=169</text>
+  <rect x="810.0" y="140" width="22" height="240" fill="#f59e0b" rx="2"/>
+  <text x="821.0" y="135" text-anchor="middle" font-size="10" fill="#1e293b">80%</text>
+  <text x="821.0" y="393" text-anchor="middle" font-size="8" fill="#475569">n=694</text>
+  <rect x="835.0" y="164" width="22" height="216" fill="#2563eb" rx="2"/>
+  <text x="846.0" y="159" text-anchor="middle" font-size="10" fill="#1e293b">72%</text>
+  <text x="846.0" y="393" text-anchor="middle" font-size="8" fill="#475569">n=578</text>
+  <text x="821" y="412" text-anchor="middle" font-size="12" font-weight="600" fill="#1e293b">质疑命中率</text>
+  <rect x="500" y="422" width="12" height="12" fill="#ef4444" rx="2"/>
+  <text x="516" y="432" font-size="12" fill="#334155">Zero-Shot</text>
+  <rect x="620" y="422" width="12" height="12" fill="#f59e0b" rx="2"/>
+  <text x="636" y="432" font-size="12" fill="#334155">Small-Clf</text>
+  <rect x="740" y="422" width="12" height="12" fill="#2563eb" rx="2"/>
+  <text x="756" y="432" font-size="12" fill="#334155">LoRA-SFT</text>
+</svg>

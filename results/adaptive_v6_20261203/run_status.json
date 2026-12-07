@@ -1,0 +1,13 @@
+{
+  "stages": {
+    "data": "complete",
+    "estimate": "complete",
+    "estimate_trial": "running",
+    "sft_trial": "trial_complete",
+    "sft": "complete",
+    "rl": "complete",
+    "evaluate": "complete",
+    "figures": "complete"
+  },
+  "real_experiments": "complete"
+}

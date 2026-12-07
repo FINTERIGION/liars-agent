@@ -1,0 +1,29 @@
+{
+  "status": "pass",
+  "source_archive": "results/adaptive_v6_20261203/human_eval/adaptive_v6_demo_20261206_20261207.jsonl.gz",
+  "games": 16,
+  "human_games": 12,
+  "spectate_games": 4,
+  "steps": 1129,
+  "unique_game_ids": 16,
+  "unique_trajectory_hashes": 16,
+  "method": "verify_replay_determinism(record.replay, raise_on_error=True)",
+  "verified_game_ids": [
+    "ui_a123e9fb6be74db6924b8c1282ded65e",
+    "ui_4f8b6c67d1df49cab8b21a836aebf9cb",
+    "ui_4c9feffe06714cc28d4ccf61e3b2683d",
+    "ui_9175797925fa4b5186fa1c84763df33f",
+    "ui_f8b6d4f019e74389a3f979b6e0f3729f",
+    "ui_1d723f2455fe494b8f005dbc486bd259",
+    "ui_56d13ea0a0d24650a73a368d6b0ab376",
+    "ui_b1fdadb9093847e0bdeb399509eda7a4",
+    "ui_abb7c901431d4b48b5a105351de4895d",
+    "ui_7e9da83d53094f43abc827ff43d7f4c4",
+    "ui_714652d3733844b3866426d223515a2a",
+    "ui_658b44b410c0462287e2a689da5ee3b8",
+    "ui_db7f8bb0685142f4b40ab635ac5e098e",
+    "ui_7a9cd77207114e23a1e609aa63f53427",
+    "ui_fe31630b2a064cc9989fc7357a37952c",
+    "ui_bad25a44852142eca83562bb6641bf52"
+  ]
+}

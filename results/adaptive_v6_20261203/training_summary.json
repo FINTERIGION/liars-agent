@@ -1,0 +1,158 @@
+{
+  "method_version": "adaptive_v6",
+  "base_model": "Qwen/Qwen3.5-9B",
+  "platform": "tinker",
+  "run_status": {
+    "stages": {
+      "data": "complete",
+      "estimate": "complete",
+      "estimate_trial": "running",
+      "sft_trial": "trial_complete",
+      "sft": "complete",
+      "rl": "complete",
+      "evaluate": "complete",
+      "figures": "complete"
+    },
+    "real_experiments": "complete"
+  },
+  "sft_trial": {
+    "status": "trial_complete",
+    "completed_steps": 5,
+    "trial_verification_status": "passed",
+    "estimated_cost_usd": 4.653
+  },
+  "sft": {
+    "status": "complete",
+    "formal_training_complete": true,
+    "epochs": 3,
+    "completed_steps": 1725,
+    "best_epoch": 3,
+    "best_val_loss": 1.352113599285744,
+    "dataset_sha256": "a1e271681f7217d0154a978b6d9bf2e790a6081a7e49971062c28a80872e42c0",
+    "sampler_path": "tinker://2e6199c3-b396-5959-836f-a561e3ae1f9e:train:0/sampler_weights/sft-best-epoch-3",
+    "state_path": "tinker://2e6199c3-b396-5959-836f-a561e3ae1f9e:train:0/weights/sft-epoch-3",
+    "wall_time_sec": 14234.536295283999,
+    "incremental_cost_usd": 315.0393
+  },
+  "rl": {
+    "status": "complete",
+    "formal_training_complete": true,
+    "completed_steps": 50,
+    "mean_win_rate": 0.3463,
+    "final_5_win_rate": 0.325,
+    "best_checkpoint": {
+      "step": 30,
+      "win_rate": 0.5,
+      "aivat_win_rate": 0.4737,
+      "duel_1v1_win_rate": 0.7273,
+      "challenge_hit_rate": 0.7483,
+      "truth_card_challenges": 81,
+      "truth_card_challenge_hit_rate": 0.7778,
+      "multi_play_ratio": 0.3924,
+      "multi_bluff_rate": 0.3161,
+      "hand_clears": 13,
+      "inline_belief_count": 451,
+      "inline_brier": 0.2317,
+      "inline_auc": 0.6712,
+      "vs_clearer_inline_auc": 0.8167,
+      "persona_multi_play_spread": 0.7199,
+      "rem0_truth_opps": 18,
+      "rem0_truth_false_challenge_rate": 0.0,
+      "rem0_c3_truth_opps": 11,
+      "rem0_c3_truth_false_challenge_rate": 0.0,
+      "rem2_c1_truth_opps": 10,
+      "rem2_c1_truth_false_challenge_rate": 0.3,
+      "fallback_rate": 0.0,
+      "state_path": "tinker://22891c2a-84ca-5a49-b282-55d3d23931a5:train:0/weights/rl-step-0030",
+      "sampler_path": "tinker://22891c2a-84ca-5a49-b282-55d3d23931a5:train:0/sampler_weights/rl-step-0030"
+    },
+    "final_sampler_path": "tinker://22891c2a-84ca-5a49-b282-55d3d23931a5:train:0/sampler_weights/rl-final",
+    "final_state_path": "tinker://22891c2a-84ca-5a49-b282-55d3d23931a5:train:0/weights/rl-final",
+    "wall_time_sec": 31698.33,
+    "incremental_cost_usd": 71.9104
+  },
+  "formal_evaluation": {
+    "status": "complete",
+    "models_evaluated": [
+      "zero_shot",
+      "small_classifier",
+      "rule_counter",
+      "lora_sft",
+      "lora_rl"
+    ],
+    "num_blocks_per_pool": 45,
+    "seen_win_rates": {
+      "zero_shot": 0.18333333333333332,
+      "small_classifier": 0.6277777777777778,
+      "rule_counter": 0.38333333333333336,
+      "lora_sft": 0.5222222222222223,
+      "lora_rl": 0.6166666666666667
+    },
+    "unseen_win_rates": {
+      "zero_shot": 0.15,
+      "small_classifier": 0.4388888888888889,
+      "rule_counter": 0.2222222222222222,
+      "lora_sft": 0.42777777777777776,
+      "lora_rl": 0.5166666666666667
+    },
+    "paired_bootstrap_tests": {
+      "seen_lora_sft_vs_zero_shot": {
+        "mean_diff": 0.3389,
+        "ci_95_low": 0.2611,
+        "ci_95_high": 0.4167
+      },
+      "seen_lora_rl_vs_lora_sft": {
+        "mean_diff": 0.0944,
+        "ci_95_low": 0.0333,
+        "ci_95_high": 0.1611
+      },
+      "seen_lora_rl_vs_zero_shot": {
+        "mean_diff": 0.4333,
+        "ci_95_low": 0.3556,
+        "ci_95_high": 0.5167
+      },
+      "seen_small_classifier_vs_rule_counter": {
+        "mean_diff": 0.2444,
+        "ci_95_low": 0.1667,
+        "ci_95_high": 0.3222
+      },
+      "unseen_lora_sft_vs_zero_shot": {
+        "mean_diff": 0.2778,
+        "ci_95_low": 0.2056,
+        "ci_95_high": 0.35
+      },
+      "unseen_lora_rl_vs_lora_sft": {
+        "mean_diff": 0.0889,
+        "ci_95_low": 0.0278,
+        "ci_95_high": 0.1556
+      },
+      "unseen_lora_rl_vs_zero_shot": {
+        "mean_diff": 0.3667,
+        "ci_95_low": 0.3056,
+        "ci_95_high": 0.4278
+      },
+      "unseen_small_classifier_vs_rule_counter": {
+        "mean_diff": 0.2167,
+        "ci_95_low": 0.1278,
+        "ci_95_high": 0.3056
+      }
+    },
+    "generated_figures": [
+      "fig1_winrate_comparison.svg",
+      "fig2_history_ablation.svg",
+      "fig3_risk_hand_stratified.svg",
+      "fig4_calibration_and_profile.svg"
+    ]
+  },
+  "cost": {
+    "estimated_total_usd": 432.3814,
+    "sft_trial_usd": 4.653,
+    "sft_incremental_usd": 315.0393,
+    "rl_incremental_usd": 71.9104,
+    "eval_and_ui_incremental_usd": 40.7786,
+    "budget_limit_usd": 5000.0,
+    "orphaned_pending_requests": 1,
+    "orphaned_reserved_usd": 0.000481,
+    "accounting": "token-based estimate; generated-token upper bounds are separate from observed completion_tokens; provider invoice not inferred"
+  }
+}

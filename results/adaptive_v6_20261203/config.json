@@ -1,0 +1,327 @@
+{
+  "experiment_name": "qwen35_9b_liars_bar_adaptive_v6_companion",
+  "method_version": "adaptive_v6",
+  "base_model": "Qwen/Qwen3.5-9B",
+  "platform": "tinker",
+  "seed": 42,
+  "budget_limit_usd": 5000,
+  "dataset": {
+    "total_target_samples": 10000,
+    "belief_target_samples": 10000,
+    "num_games": 1000,
+    "max_games": 2000,
+    "workers": 8,
+    "batch_games": 20,
+    "rollout_trajectories_per_state": 24,
+    "min_advantage_margin": 0.03,
+    "human_style_seat_prob": 0.35,
+    "adaptive_seat_prob": 0.2,
+    "switcher_seat_prob": 0.15,
+    "posterior_recency_decay": 0.75,
+    "posterior_recency_weighted_shrinkage": true,
+    "counterfactual_train_pairs": 600,
+    "split_by": "game_id",
+    "train_ratio": 0.8,
+    "val_ratio": 0.1,
+    "history_ablation_augmentation_ratio": 0.0
+  },
+  "lora": {
+    "r": 16,
+    "train_attn": true,
+    "train_mlp": true,
+    "train_unembed": false
+  },
+  "training": {
+    "batch_size": 32,
+    "learning_rate": 0.0002,
+    "num_epochs": 3,
+    "max_seq_length": 16384,
+    "seed": 42,
+    "checkpoint_every_steps": 100,
+    "diagnostic_steps": [
+      50,
+      100
+    ],
+    "diagnostic_samples_per_task": 64,
+    "trial_verification": {
+      "version": "trial_training_sampling_closure_v2",
+      "probe_per_task": 2,
+      "logprob_atol": 0.0001,
+      "logprob_rtol": 0.0001,
+      "min_update_delta": 1e-06,
+      "jitter_multiplier": 3.0
+    },
+    "action_supervision": {
+      "version": "canonical_mixed_equilibrium_weighted_v6",
+      "positive_gap_weight": 0.5,
+      "tie_tolerance": 1e-12,
+      "play_mix_tolerance": 0.02,
+      "max_mixed_play_targets": 2,
+      "gap_threshold": 0.05,
+      "target_selection": "mixed_play_equilibrium_and_exact_ties_v6",
+      "answer_weighting": "equal_share_of_state_weight",
+      "action_ending": "first_assistant_eos_inclusive",
+      "action_weight_normalization": "train_mean",
+      "checkpoint_selection": "val_action_set_nll"
+    }
+  },
+  "sampling": {
+    "temperature": 0.45,
+    "top_p": 0.9,
+    "max_new_tokens": 256,
+    "fallback_strategy": "card_counter_safe"
+  },
+  "rl": {
+    "loss_fn": "ppo",
+    "loss_fn_config": {
+      "clip_low_threshold": 0.8,
+      "clip_high_threshold": 1.28
+    },
+    "num_steps": 50,
+    "groups_per_step": 4,
+    "group_size": 4,
+    "learning_rate": 2e-05,
+    "temperature": 0.8,
+    "top_p": 0.95,
+    "win_weight": 0.5,
+    "round_survival_weight": 0.05,
+    "gamma": 0.9,
+    "challenge_hit_bonus": 0.12,
+    "truth_challenge_hit_bonus": 0.0,
+    "low_belief_panic_miss_penalty": -0.15,
+    "caught_bluff_penalty": 0.0,
+    "forced_trap_bonus": 0.12,
+    "causal_shot_penalty": -0.1,
+    "challenge_miss_penalty": -0.05,
+    "monotony_penalty": -0.08,
+    "use_aivat_win": true,
+    "min_advantage_std": 0.12,
+    "fallback_penalty": -1.0,
+    "clip_advantage": 3.0,
+    "belief_aux_batch_size": 8,
+    "belief_aux_weight": 0.25,
+    "on_policy_belief_ratio": 0.5,
+    "belief_reward_scale": 0.6,
+    "action_aux_batch_size": 8,
+    "action_aux_weight": 0.15,
+    "human_style_opponent_prob": 0.35,
+    "posterior_opponent_prob": 0.2,
+    "switcher_opponent_prob": 0.15,
+    "self_play_opponent_prob": 0.25,
+    "rollout_workers": 4,
+    "eval_every_steps": 10,
+    "eval_blocks": 8,
+    "eval_temperature": 0.45,
+    "min_val_truth_challenges": 2,
+    "checkpoint_every_steps": 10
+  },
+  "evaluation": {
+    "num_blocks": 45,
+    "bootstrap_samples": 10000,
+    "unseen_belief_samples": 1000,
+    "unseen_belief_max_games": 1000,
+    "endgame_coverage_dir": "endgame_coverage"
+  },
+  "opponents": {
+    "seen_pool": {
+      "description": "用于生成 v6 分阶段读人与 4 牌风陪玩教师数据的 18 类参数化策略原型",
+      "agents": [
+        {
+          "id": "single_tell_trapper",
+          "class": "ParameterizedArchetypeBot",
+          "params": {
+            "archetype_id": "single_tell_trapper"
+          }
+        },
+        {
+          "id": "multi_tell_bluffer",
+          "class": "ParameterizedArchetypeBot",
+          "params": {
+            "archetype_id": "multi_tell_bluffer"
+          }
+        },
+        {
+          "id": "ultra_honest_rock",
+          "class": "ParameterizedArchetypeBot",
+          "params": {
+            "archetype_id": "ultra_honest_rock"
+          }
+        },
+        {
+          "id": "chaotic_maniac",
+          "class": "ParameterizedArchetypeBot",
+          "params": {
+            "archetype_id": "chaotic_maniac"
+          }
+        },
+        {
+          "id": "paranoid_sheriff",
+          "class": "ParameterizedArchetypeBot",
+          "params": {
+            "archetype_id": "paranoid_sheriff"
+          }
+        },
+        {
+          "id": "single_hunter",
+          "class": "ParameterizedArchetypeBot",
+          "params": {
+            "archetype_id": "single_hunter"
+          }
+        },
+        {
+          "id": "balanced_mixed",
+          "class": "ParameterizedArchetypeBot",
+          "params": {
+            "archetype_id": "balanced_mixed"
+          }
+        },
+        {
+          "id": "cautious_single_truth",
+          "class": "ParameterizedArchetypeBot",
+          "params": {
+            "archetype_id": "cautious_single_truth"
+          }
+        },
+        {
+          "id": "pressure_dumper",
+          "class": "ParameterizedArchetypeBot",
+          "params": {
+            "archetype_id": "pressure_dumper"
+          }
+        },
+        {
+          "id": "coward_under_fire",
+          "class": "ParameterizedArchetypeBot",
+          "params": {
+            "archetype_id": "coward_under_fire"
+          }
+        },
+        {
+          "id": "desperate_gambler",
+          "class": "ParameterizedArchetypeBot",
+          "params": {
+            "archetype_id": "desperate_gambler"
+          }
+        },
+        {
+          "id": "mixed_card_trapper",
+          "class": "ParameterizedArchetypeBot",
+          "params": {
+            "archetype_id": "mixed_card_trapper"
+          }
+        },
+        {
+          "id": "card_counter_classic",
+          "class": "ParameterizedArchetypeBot",
+          "params": {
+            "archetype_id": "card_counter_classic"
+          }
+        },
+        {
+          "id": "junk_dumper_clearer",
+          "class": "ParameterizedArchetypeBot",
+          "params": {
+            "archetype_id": "junk_dumper_clearer"
+          }
+        },
+        {
+          "id": "tempo_truth_clearer",
+          "class": "ParameterizedArchetypeBot",
+          "params": {
+            "archetype_id": "tempo_truth_clearer"
+          }
+        },
+        {
+          "id": "neural_single_bluffer",
+          "class": "ParameterizedArchetypeBot",
+          "params": {
+            "archetype_id": "neural_single_bluffer"
+          }
+        },
+        {
+          "id": "early_junk_truth_closer",
+          "class": "ParameterizedArchetypeBot",
+          "params": {
+            "archetype_id": "early_junk_truth_closer"
+          }
+        },
+        {
+          "id": "balanced_human_tempo",
+          "class": "ParameterizedArchetypeBot",
+          "params": {
+            "archetype_id": "balanced_human_tempo"
+          }
+        }
+      ]
+    },
+    "unseen_pool": {
+      "description": "v6 未见高压测试池：未见人类诱杀探针、未见高压清牌探针、极端镜像诈唬与局中变脸探针",
+      "agents": [
+        {
+          "id": "unseen_human_baiter",
+          "class": "ParameterizedArchetypeBot",
+          "params": {
+            "archetype_id": "unseen_human_baiter"
+          }
+        },
+        {
+          "id": "unseen_adaptive_clearer",
+          "class": "ParameterizedArchetypeBot",
+          "params": {
+            "archetype_id": "unseen_adaptive_clearer"
+          }
+        },
+        {
+          "id": "unseen_mirror_single_bluffer",
+          "class": "ParameterizedArchetypeBot",
+          "params": {
+            "archetype_id": "unseen_mirror_single_bluffer"
+          }
+        },
+        {
+          "id": "unseen_mirror_multi_bluffer",
+          "class": "ParameterizedArchetypeBot",
+          "params": {
+            "archetype_id": "unseen_mirror_multi_bluffer"
+          }
+        },
+        {
+          "id": "unseen_midgame_switcher",
+          "class": "MidGameSwitcherBot",
+          "params": {
+            "early_archetype_id": "unseen_human_baiter",
+            "late_archetype_id": "unseen_mirror_single_bluffer",
+            "switch_round": 4
+          }
+        },
+        {
+          "id": "card_counter",
+          "class": "CardCounterBot",
+          "params": {
+            "risk_aversion": 1.0,
+            "posterior_challenge_cutoff": 0.64
+          }
+        }
+      ]
+    },
+    "default_matchups": {
+      "seen_lineup": [
+        "early_junk_truth_closer",
+        "balanced_human_tempo",
+        "paranoid_sheriff"
+      ],
+      "unseen_lineup": [
+        "unseen_human_baiter",
+        "unseen_adaptive_clearer",
+        "unseen_mirror_single_bluffer"
+      ]
+    }
+  },
+  "contract": {
+    "rules_version": "liars_bar_research_v2",
+    "observation_version": "public_history_phase_profile_v6",
+    "teacher_version": "calibrated_persona_posterior_continuation_v6",
+    "decision_schema_version": "canonical_belief_coupled_persona_v6",
+    "prompt_sha256": "b462dbc01ec66b5d3fb4f77af89c90ac6cf426d369228769f954640b40a94118"
+  }
+}

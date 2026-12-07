@@ -1,0 +1,212 @@
+{
+  "bootstrap": {
+    "num_resamples": 10000,
+    "seed": 42
+  },
+  "frozen_belief": {
+    "seen": {
+      "models": {
+        "zero_shot": {
+          "n": 1001,
+          "empirical_bluff_rate": 0.4835,
+          "mean_predicted_prob": 0.3688,
+          "brier_score": 0.294,
+          "log_loss": 0.8273,
+          "ece": 0.188,
+          "roc_auc": 0.5459
+        },
+        "rule_counter": {
+          "n": 1001,
+          "empirical_bluff_rate": 0.4835,
+          "mean_predicted_prob": 0.6791,
+          "brier_score": 0.2815,
+          "log_loss": 0.9162,
+          "ece": 0.1956,
+          "roc_auc": 0.654
+        },
+        "small_classifier": {
+          "n": 1001,
+          "empirical_bluff_rate": 0.4835,
+          "mean_predicted_prob": 0.432,
+          "brier_score": 0.2144,
+          "log_loss": 0.618,
+          "ece": 0.0515,
+          "roc_auc": 0.7215
+        },
+        "lora_sft": {
+          "n": 1001,
+          "empirical_bluff_rate": 0.4835,
+          "mean_predicted_prob": 0.4767,
+          "brier_score": 0.1943,
+          "log_loss": 0.5721,
+          "ece": 0.0191,
+          "roc_auc": 0.7683
+        },
+        "lora_rl": {
+          "n": 1001,
+          "empirical_bluff_rate": 0.4835,
+          "mean_predicted_prob": 0.4781,
+          "brier_score": 0.1938,
+          "log_loss": 0.5713,
+          "ece": 0.0172,
+          "roc_auc": 0.7705
+        }
+      },
+      "paired_extra": {
+        "lora_rl_vs_small_classifier": {
+          "brier_score": {
+            "mean_diff": -0.0206,
+            "ci_95_low": -0.0279,
+            "ci_95_high": -0.0133
+          },
+          "log_loss": {
+            "mean_diff": -0.0467,
+            "ci_95_low": -0.0646,
+            "ci_95_high": -0.0291
+          },
+          "ece": {
+            "mean_diff": -0.0343,
+            "ci_95_low": -0.0476,
+            "ci_95_high": 0.007
+          }
+        },
+        "lora_sft_vs_small_classifier": {
+          "brier_score": {
+            "mean_diff": -0.0201,
+            "ci_95_low": -0.0273,
+            "ci_95_high": -0.013
+          },
+          "log_loss": {
+            "mean_diff": -0.0459,
+            "ci_95_low": -0.0632,
+            "ci_95_high": -0.0285
+          },
+          "ece": {
+            "mean_diff": -0.0325,
+            "ci_95_low": -0.0467,
+            "ci_95_high": 0.0063
+          }
+        }
+      }
+    },
+    "unseen": {
+      "models": {
+        "zero_shot": {
+          "n": 1000,
+          "empirical_bluff_rate": 0.538,
+          "mean_predicted_prob": 0.3898,
+          "brier_score": 0.302,
+          "log_loss": 0.8717,
+          "ece": 0.2114,
+          "roc_auc": 0.5916
+        },
+        "rule_counter": {
+          "n": 1000,
+          "empirical_bluff_rate": 0.538,
+          "mean_predicted_prob": 0.6978,
+          "brier_score": 0.3169,
+          "log_loss": 0.9378,
+          "ece": 0.2561,
+          "roc_auc": 0.5761
+        },
+        "small_classifier": {
+          "n": 1000,
+          "empirical_bluff_rate": 0.538,
+          "mean_predicted_prob": 0.4561,
+          "brier_score": 0.2485,
+          "log_loss": 0.6934,
+          "ece": 0.091,
+          "roc_auc": 0.6153
+        },
+        "lora_sft": {
+          "n": 1000,
+          "empirical_bluff_rate": 0.538,
+          "mean_predicted_prob": 0.5048,
+          "brier_score": 0.2088,
+          "log_loss": 0.6036,
+          "ece": 0.0481,
+          "roc_auc": 0.7396
+        },
+        "lora_rl": {
+          "n": 1000,
+          "empirical_bluff_rate": 0.538,
+          "mean_predicted_prob": 0.5039,
+          "brier_score": 0.2107,
+          "log_loss": 0.6087,
+          "ece": 0.0455,
+          "roc_auc": 0.7343
+        }
+      },
+      "paired_extra": {
+        "lora_rl_vs_small_classifier": {
+          "brier_score": {
+            "mean_diff": -0.0378,
+            "ci_95_low": -0.0472,
+            "ci_95_high": -0.0284
+          },
+          "log_loss": {
+            "mean_diff": -0.0847,
+            "ci_95_low": -0.1065,
+            "ci_95_high": -0.0626
+          },
+          "ece": {
+            "mean_diff": -0.0455,
+            "ci_95_low": -0.0676,
+            "ci_95_high": -0.0132
+          }
+        },
+        "lora_sft_vs_small_classifier": {
+          "brier_score": {
+            "mean_diff": -0.0397,
+            "ci_95_low": -0.0491,
+            "ci_95_high": -0.0301
+          },
+          "log_loss": {
+            "mean_diff": -0.0899,
+            "ci_95_low": -0.1111,
+            "ci_95_high": -0.0681
+          },
+          "ece": {
+            "mean_diff": -0.0429,
+            "ci_95_low": -0.0662,
+            "ci_95_high": -0.009
+          }
+        }
+      }
+    }
+  },
+  "post_hoc_winrate_paired": {
+    "seen_lora_rl_vs_small_classifier": {
+      "mean_diff": -0.0111,
+      "ci_95_low": -0.0889,
+      "ci_95_high": 0.0667
+    },
+    "seen_lora_sft_vs_small_classifier": {
+      "mean_diff": -0.1056,
+      "ci_95_low": -0.1833,
+      "ci_95_high": -0.0278
+    },
+    "unseen_lora_rl_vs_small_classifier": {
+      "mean_diff": 0.0778,
+      "ci_95_low": -0.0167,
+      "ci_95_high": 0.1667
+    },
+    "unseen_lora_sft_vs_small_classifier": {
+      "mean_diff": -0.0111,
+      "ci_95_low": -0.1167,
+      "ci_95_high": 0.0889
+    },
+    "ablation_current_round_only_vs_full": {
+      "mean_diff": 0.05,
+      "ci_95_low": -0.0167,
+      "ci_95_high": 0.1167
+    },
+    "ablation_last_action_only_vs_full": {
+      "mean_diff": 0.0167,
+      "ci_95_low": -0.0667,
+      "ci_95_high": 0.1
+    }
+  },
+  "predictions_archive": "results/adaptive_v6_20261203/evaluation/frozen_belief_predictions.json.gz",
+  "predictions_archive_sha256": "464e0e6817bbef866e2f2077f24be544b827c3938b6983dbe504353c70dda9eb"
+}

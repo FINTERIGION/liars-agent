@@ -1,0 +1,16 @@
+[transformers] PyTorch was not found. Models won't be available and only tokenizers, configuration and file/data utilities can be used.
+Evaluation seen/zero_shot: 18.33%
+Evaluation unseen/zero_shot: 15.00%
+{
+  "output_dir": "/root/liars-agent/outputs/runs/adaptive_v6_20261203",
+  "stages": {
+    "data": "complete",
+    "estimate": "complete",
+    "estimate_trial": "running",
+    "sft_trial": "trial_complete",
+    "sft": "complete",
+    "rl": "complete",
+    "evaluate": "complete"
+  },
+  "real_experiments": "complete"
+}
