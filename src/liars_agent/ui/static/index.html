@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>骗子酒馆 AI · 多人联机 Demo</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon">🃏</span>
+        <div>
+          <div class="brand-title">骗子酒馆 AI</div>
+          <div class="brand-sub">四人联机博弈 Demo（支持 1~4 名真人与 AI 同桌）</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="auth-user-badge" class="pill hidden"></span>
+        <button id="logout-btn" class="btn btn-ghost btn-sm hidden" type="button">退出登录</button>
+      </div>
+    </header>
+
+    <div id="toast-banner" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Screen 1: Login Gate -->
+    <main id="screen-login" class="screen hidden">
+      <section class="card card-narrow">
+        <h1>访问验证</h1>
+        <p class="muted">请输入 Demo 访问账号与口令进入大厅。</p>
+        <form id="login-form" class="stack">
+          <label class="field">
+            <span>账号</span>
+            <input id="login-username" type="text" autocomplete="username" required maxlength="64" placeholder="例如 demo" />
+          </label>
+          <label class="field">
+            <span>密码</span>
+            <input id="login-password" type="password" autocomplete="current-password" required maxlength="128" placeholder="请输入密码" />
+          </label>
+          <div id="login-error" class="form-error hidden"></div>
+          <button id="login-submit" class="btn btn-primary" type="submit">进入大厅</button>
+        </form>
+      </section>
+    </main>
+
+    <!-- Screen 2: Lobby Entry (Create / Join Room) -->
+    <main id="screen-entry" class="screen hidden">
+      <div id="restore-bar" class="restore-bar hidden">
+        <span id="restore-text"></span>
+        <div class="restore-actions">
+          <button id="restore-btn" class="btn btn-primary btn-sm" type="button">返回上次房间</button>
+          <button id="restore-dismiss-btn" class="btn btn-ghost btn-sm" type="button">忽略</button>
+        </div>
+      </div>
+
+      <section class="card">
+        <div class="field-inline">
+          <label class="field grow">
+            <span>你的玩家昵称</span>
+            <input id="entry-nickname" type="text" maxlength="20" placeholder="输入昵称（最多 20 字）" />
+          </label>
+          <div class="mode-tag">
+            <span class="muted">当前模式</span>
+            <strong id="server-mode-label">加载中…</strong>
+          </div>
+        </div>
+      </section>
+
+      <div class="grid-2">
+        <section class="card">
+          <h2>创建房间</h2>
+          <p class="muted">你是房主，可邀请好友输入房间码加入，空位自动由 AI 补齐。</p>
+          <form id="create-room-form" class="stack">
+            <label class="field">
+              <span>房间密码（可选）</span>
+              <input id="create-password" type="password" maxlength="64" placeholder="留空表示公开房间" />
+            </label>
+            <button id="create-room-btn" class="btn btn-primary" type="submit">创建新房间</button>
+          </form>
+        </section>
+
+        <section class="card">
+          <h2>加入房间</h2>
+          <p class="muted">输入好友分享的 6 位房间码（或直接打开邀请链接）入座。</p>
+          <form id="join-room-form" class="stack">
+            <label class="field">
+              <span>6 位房间码</span>
+              <input id="join-code" type="text" maxlength="6" placeholder="例如 K7P9QM" class="mono uppercase" required />
+            </label>
+            <label class="field">
+              <span>房间密码（如有）</span>
+              <input id="join-password" type="password" maxlength="64" placeholder="无密码可留空" />
+            </label>
+            <button id="join-room-btn" class="btn btn-secondary" type="submit">加入房间</button>
+          </form>
+        </section>
+      </div>
+    </main>
+
+    <!-- Screen 3: Room (Waiting Lobby / Playing Table / Finished) -->
+    <main id="screen-room" class="screen hidden">
+      <section class="room-header card">
+        <div class="room-header-left">
+          <div class="room-code-wrap">
+            <span class="muted">房间码</span>
+            <strong id="room-code-display" class="room-code mono">------</strong>
+          </div>
+          <button id="copy-invite-btn" class="btn btn-ghost btn-sm" type="button">复制邀请链接</button>
+          <span id="room-conn-badge" class="pill pill-muted">连接中…</span>
+        </div>
+        <div class="room-header-right">
+          <button id="claim-host-btn" class="btn btn-warn btn-sm hidden" type="button">接任房主</button>
+          <button id="leave-room-btn" class="btn btn-danger-ghost btn-sm" type="button">离开房间</button>
+        </div>
+      </section>
+
+      <!-- Subview A: Waiting Lobby -->
+      <section id="view-lobby" class="stack hidden">
+        <div id="lobby-seats-grid" class="seats-grid"></div>
+
+        <section id="host-controls-card" class="card stack">
+          <div class="controls-header">
+            <h3>对局设置</h3>
+            <span id="lobby-role-hint" class="muted"></span>
+          </div>
+          <div id="preset-row" class="preset-row">
+            <span class="muted">AI 快速预设：</span>
+            <button class="btn btn-ghost btn-sm preset-btn" data-preset="blindbox" type="button">盲盒陪玩桌</button>
+            <button class="btn btn-ghost btn-sm preset-btn" data-preset="mixed" type="button">综合体验桌</button>
+            <button class="btn btn-ghost btn-sm preset-btn" data-preset="hard" type="button">强模型高压桌</button>
+            <button class="btn btn-ghost btn-sm preset-btn" data-preset="rule" type="button">纯规则离线桌</button>
+          </div>
+          <div class="settings-grid">
+            <label class="field">
+              <span>AI 多变度（温度：<strong id="temp-value">0.45</strong>）</span>
+              <input id="temp-slider" type="range" min="0.2" max="0.9" step="0.05" value="0.45" />
+            </label>
+            <label class="field">
+              <span>掉线 AI 接管角色</span>
+              <select id="takeover-ai-select"></select>
+            </label>
+            <label class="checkbox-field">
+              <input id="randomize-seats-cb" type="checkbox" />
+              <span>开局随机打乱 4 个座位</span>
+            </label>
+          </div>
+          <div class="start-bar">
+            <span class="muted">支持 1~4 名真人与 AI 混排；空余座位点击可换座。</span>
+            <button id="start-game-btn" class="btn btn-primary" type="button">🎮 开始对局</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- Subview B: Live Game Board -->
+      <section id="view-game" class="stack hidden">
+        <div id="game-banner" class="game-banner">
+          <div id="game-banner-text" class="game-banner-text"></div>
+          <div class="game-meta">
+            <span id="game-round-meta"></span>
+            <span class="target-chip">目标牌：<strong id="game-target-rank">-</strong>（JOKER=真牌）</span>
+          </div>
+        </div>
+
+        <div id="resolution-flash" class="resolution-flash hidden"></div>
+
+        <div id="ai-paused-bar" class="paused-bar hidden">
+          <span id="ai-error-text"></span>
+          <button id="resume-ai-btn" class="btn btn-warn btn-sm" type="button">🔄 继续 AI 回合</button>
+        </div>
+
+        <div id="game-seats-grid" class="seats-grid"></div>
+
+        <div id="pending-claim-box" class="claim-box"></div>
+
+        <section class="card hand-section">
+          <div class="hand-header">
+            <div>
+              <strong id="my-hand-title">你的手牌</strong>
+              <span id="my-hand-hint" class="muted"></span>
+            </div>
+            <div class="hand-actions">
+              <button id="play-selected-btn" class="btn btn-primary" type="button" disabled>🃏 打出所选牌</button>
+              <button id="challenge-btn" class="btn btn-danger" type="button" disabled>🎯 质疑上家</button>
+            </div>
+          </div>
+          <div id="my-hand-cards" class="cards-row"></div>
+          <div class="played-strip">
+            <span class="muted">本小局已打出：</span>
+            <div id="my-played-cards" class="played-list"></div>
+          </div>
+        </section>
+
+        <div class="grid-2">
+          <section class="card log-card">
+            <h3>本小局公开出牌流</h3>
+            <ol id="current-round-log" class="event-list"></ol>
+          </section>
+          <section class="card log-card">
+            <h3>近期亮牌结算</h3>
+            <ul id="past-rounds-log" class="event-list"></ul>
+          </section>
+        </div>
+      </section>
+
+      <!-- Subview C: Concise Game Over (No Replay Panel) -->
+      <section id="view-finished" class="stack hidden">
+        <div id="finished-banner" class="finished-banner">
+          <h2 id="finished-title">对局结束</h2>
+          <p id="finished-subtitle"></p>
+          <div id="finished-save-status" class="save-badge"></div>
+          <div class="finished-actions">
+            <button id="rematch-btn" class="btn btn-primary hidden" type="button">🔄 再来一局（返回大厅）</button>
+            <span id="rematch-wait-hint" class="muted hidden">等待房主开启下一局…</span>
+          </div>
+        </div>
+
+        <div id="finished-seats-grid" class="seats-grid"></div>
+
+        <section class="card log-card">
+          <h3>最近亮牌结算</h3>
+          <ul id="finished-rounds-log" class="event-list"></ul>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

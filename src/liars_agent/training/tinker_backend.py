@@ -192,15 +192,16 @@ class TinkerBackend:
         self._preflight_done = service_client is not None
 
     def preflight(self) -> dict[str, Any]:
-        if not self._preflight_done:
-            kwargs = {"api_key": self._api_key} if self._api_key else {}
-            rest = self.sdk.RestClient(**kwargs)
-            capabilities = resolve_future(rest.get_server_capabilities())
-            names = [m.model_name for m in capabilities.supported_models]
-            if self.base_model not in names:
-                raise ValueError(f"Tinker account does not support {self.base_model}.")
-            self._service = self.sdk.ServiceClient(display_name="liars-agent", **kwargs)
-            self._preflight_done = True
+        with self._client_lock:
+            if not self._preflight_done:
+                kwargs = {"api_key": self._api_key} if self._api_key else {}
+                rest = self.sdk.RestClient(**kwargs)
+                capabilities = resolve_future(rest.get_server_capabilities())
+                names = [m.model_name for m in capabilities.supported_models]
+                if self.base_model not in names:
+                    raise ValueError(f"Tinker account does not support {self.base_model}.")
+                self._service = self.sdk.ServiceClient(display_name="liars-agent", **kwargs)
+                self._preflight_done = True
         return {"backend": "tinker", "base_model": self.base_model,
                 "rates_per_million_tokens": self.rates, "pricing_source": PRICING_SOURCE,
                 "pricing_date": PRICING_DATE, "budget": self.ledger.snapshot()}

@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import replace
 from datetime import datetime, timezone
-import fcntl
 import html
 import importlib
 import json
@@ -13,233 +11,34 @@ import os
 from pathlib import Path
 import random
 import secrets
-import threading
-from typing import Any, Callable
+from typing import Any
 from uuid import uuid4
 
 from liars_agent.agents.base import BaseAgent, describe_action, public_opponent_profile
-from liars_agent.agents.classifier_bot import SmallClassifierBot
-from liars_agent.agents.rule_bots import create_rule_agent
-from liars_agent.contracts import require_supported_contract
 from liars_agent.engine.replay import GameReplayBundle, verify_replay_determinism
 from liars_agent.engine.state import LiarsBarEngine
 from liars_agent.engine.types import AgentDecisionRecord, are_cards_truthful, is_card_truthful
 from liars_agent.evaluation.metrics import compute_behavioral_profile
-from liars_agent.training.v6_personas import V6_DEFAULT_SAMPLING_TEMPERATURE
-
-AgentFactory = Callable[[str, int], BaseAgent]
-RULE_CHOICES = [
-    "honest_conservative", "aggressive_bluffer", "card_counter",
-    "paranoid_hunter", "chameleon_adaptive",
-]
-MODEL_MODES = {
-    "qwen35_9b_zero_shot": "zero_shot",
-    "qwen35_9b_lora_sft": "lora_sft",
-    "qwen35_9b_lora_sft_blind_box": "lora_sft",
-    "qwen35_9b_lora_rs": "lora_rs_improved",
-    "qwen35_9b_lora_rl": "lora_rl",
-    "qwen35_9b_lora_rl_v2": "lora_rl_v2",
-    "qwen35_9b_lora_rl_blind_box": "lora_rl",
-    "qwen35_9b_lora_rl_situational": "lora_rl",
-    "qwen35_9b_lora_rl_tempo_clearer": "lora_rl",
-    "qwen35_9b_lora_rl_mixed_bluffer": "lora_rl",
-    "qwen35_9b_lora_rl_adaptive_hunter": "lora_rl",
-    "qwen35_9b_lora_rl_balanced_companion": "lora_rl",
-}
-V6_PERSONA_SPEC_MAP: dict[str, tuple[str, str | None]] = {
-    "qwen35_9b_lora_sft_blind_box": ("blind_box", None),
-    "qwen35_9b_lora_rl_blind_box": ("blind_box", None),
-    "qwen35_9b_lora_rl_situational": ("situational", None),
-    "qwen35_9b_lora_rl_tempo_clearer": ("fixed", "tempo_clearer"),
-    "qwen35_9b_lora_rl_mixed_bluffer": ("fixed", "mixed_bluffer"),
-    "qwen35_9b_lora_rl_adaptive_hunter": ("fixed", "adaptive_hunter"),
-    "qwen35_9b_lora_rl_balanced_companion": ("fixed", "balanced_companion"),
-}
-AGENT_LABELS = {
-    "human": "真人玩家",
-    "human_player": "真人玩家",
-    "honest_conservative": "稳健诚实 (旧版v2/v3规则基线)",
-    "aggressive_bluffer": "激进诈唬 (旧版v2/v3规则基线)",
-    "card_counter": "记牌专家 (旧版v2/v3规则基线)",
-    "paranoid_hunter": "多疑猎手 (旧版v2/v3规则基线)",
-    "chameleon_adaptive": "变色龙 (旧版v2/v3规则基线)",
-    "small_classifier": "小分类器 (ML)",
-    "qwen35_9b_zero_shot": "Qwen3.5-9B Zero-Shot",
-    "qwen35_9b_lora_sft": "Qwen3.5-9B LoRA-SFT",
-    "qwen35_9b_lora_sft_blind_box": "Qwen3.5-9B SFT 盲盒 AI（未知牌风）",
-    "qwen35_9b_lora_rs": "Qwen3.5-9B LoRA-RS",
-    "qwen35_9b_lora_rl": "Qwen3.5-9B LoRA-RL",
-    "qwen35_9b_lora_rl_v2": "Qwen3.5-9B LoRA-RL v2",
-    "qwen35_9b_lora_rl_blind_box": "Qwen3.5-9B 盲盒陪玩 AI（未知牌风）",
-    "qwen35_9b_lora_rl_situational": "Qwen3.5-9B 局势变速 AI",
-    "qwen35_9b_lora_rl_tempo_clearer": "Qwen3.5-9B 节奏清牌流 AI",
-    "qwen35_9b_lora_rl_mixed_bluffer": "Qwen3.5-9B 真假混打流 AI",
-    "qwen35_9b_lora_rl_adaptive_hunter": "Qwen3.5-9B 鹰眼反制流 AI",
-    "qwen35_9b_lora_rl_balanced_companion": "Qwen3.5-9B 均衡陪玩流 AI",
-}
-DEFAULT_HUMAN_LOG_PATH = Path("outputs/human_games/human_games.jsonl")
-
-
-def _agent_label(name: str) -> str:
-    return AGENT_LABELS.get(name, name)
-
-
-class _HumanPlayer(BaseAgent):
-    def __init__(self) -> None:
-        super().__init__("human_player", "human")
-
-    def select_action(self, obs):
-        raise RuntimeError("The human player must choose an action in the UI.")
-
-
-def build_agent_by_spec(spec: str, seed: int = 42) -> BaseAgent:
-    """Build agents that need no model credentials or training checkpoint."""
-    if spec == "human":
-        return _HumanPlayer()
-    if spec in MODEL_MODES:
-        raise ValueError("A model configuration is required for a language-model player.")
-    if spec == "small_classifier":
-        raise ValueError("Trained classifier weights are required.")
-    return create_rule_agent(spec, name=spec, seed=seed)
-
-
-def configured_agent_factory(config: dict[str, Any], *, prewarm: bool = False) -> AgentFactory:
-    """Share a model service while keeping each player's game state separate."""
-    method_version = require_supported_contract(config, "UI model config")
-    backend = None
-    backend_lock = threading.Lock()
-    sampling = config.get("sampling", {})
-    if sampling.get("fallback_strategy", "card_counter_safe") != "card_counter_safe":
-        raise ValueError("The supported model fallback is card_counter_safe.")
-
-    def _get_backend():
-        nonlocal backend
-        with backend_lock:
-            if backend is None:
-                from liars_agent.training.tinker_backend import TinkerBackend
-                backend = TinkerBackend(
-                    base_model=config["base_model"],
-                    budget_path=config["budget_path"],
-                    budget_limit_usd=config["budget_limit_usd"],
-                )
-            return backend
-
-    prewarm_started = False
-    prewarm_lock = threading.Lock()
-
-    def start_prewarm() -> threading.Thread | None:
-        nonlocal prewarm_started
-        if not config.get("base_model"):
-            return None
-        with prewarm_lock:
-            if prewarm_started:
-                return None
-            prewarm_started = True
-        # Construct TinkerBackend and pre-import lazy dependencies on the caller
-        # thread before spawning the worker thread so prewarming cannot deadlock
-        # with Gradio/FastAPI on Python module import locks (e.g. pydantic.v1).
-        try:
-            warm_backend = _get_backend()
-        except Exception:
-            with prewarm_lock:
-                prewarm_started = False
-            return None
-        try:
-            from transformers import AutoTokenizer  # noqa: F401
-        except Exception:
-            pass
-        for mod_name in (
-            "tinker.lib.retry_handler",
-            "tinker.lib.public_interfaces.sampling_client",
-            "tinker.resources.service",
-            "tinker.resources.sampling",
-            "tinker.resources.futures",
-        ):
-            try:
-                importlib.import_module(mod_name)
-            except Exception:
-                pass
-
-        def _warm() -> None:
-            try:
-                _ = warm_backend.tokenizer
-                warm_backend.preflight()
-                for key in ("rl_adapter", "rl_v2_adapter", "sft_adapter", "rs_adapter"):
-                    path_val = config.get(key)
-                    if path_val and Path(path_val).exists():
-                        meta = json.loads(Path(path_val).read_text(encoding="utf-8"))
-                        sp = meta.get("sampler_path")
-                        if isinstance(sp, str) and sp.startswith("tinker://"):
-                            warm_backend.sampling_client(sp)
-            except Exception:
-                pass
-
-        thread = threading.Thread(target=_warm, daemon=True)
-        thread.start()
-        return thread
-
-    def factory(spec: str, seed: int) -> BaseAgent:
-        if spec == "small_classifier":
-            return SmallClassifierBot.load_weights(config["classifier_weights"], method_version=method_version)
-        if spec not in MODEL_MODES:
-            return build_agent_by_spec(spec, seed)
-        from liars_agent.agents.llm_agent import LLMAgent
-
-        active_backend = _get_backend()
-        adapter = None
-        if spec.startswith("qwen35_9b_lora_sft"):
-            adapter = config["sft_adapter"]
-        elif spec.endswith("lora_rs"):
-            adapter = config["rs_adapter"]
-        elif spec.endswith("lora_rl_v2"):
-            adapter = config["rl_v2_adapter"]
-        elif spec.startswith("qwen35_9b_lora_rl"):
-            adapter = config["rl_adapter"]
-        scheduler = None
-        if method_version == "adaptive_v6":
-            from liars_agent.training.v6_personas import DEFAULT_V6_PERSONA_ID, SituationPersonaScheduler
-            if spec in V6_PERSONA_SPEC_MAP:
-                sched_mode, fixed_pid = V6_PERSONA_SPEC_MAP[spec]
-                scheduler = SituationPersonaScheduler(
-                    mode=sched_mode,
-                    initial_persona_id=fixed_pid or DEFAULT_V6_PERSONA_ID,
-                    seed=seed,
-                )
-            elif spec == "qwen35_9b_lora_rl":
-                scheduler = SituationPersonaScheduler(mode="blind_box", seed=seed)
-        return LLMAgent(
-            name=spec, mode=MODEL_MODES[spec], model_version=config["base_model"],
-            backend=active_backend, adapter_path=adapter, seed=seed,
-            temperature=sampling.get(
-                "temperature",
-                V6_DEFAULT_SAMPLING_TEMPERATURE if method_version == "adaptive_v6" else 0.2,
-            ),
-            top_p=sampling.get("top_p", 0.9),
-            max_new_tokens=sampling.get("max_new_tokens", 256),
-            method_version=method_version,
-            shortcut_single_legal_action=True,
-            persona_scheduler=scheduler,
-        )
-
-    setattr(factory, "start_prewarm", start_prewarm)
-    if prewarm:
-        start_prewarm()
-    return factory
-
-
-def append_game_log(log_path: str | Path, record: dict[str, Any]) -> Path:
-    """Append one completed UI game record to a JSONL file with an exclusive file lock."""
-    path = Path(log_path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    line = json.dumps(record, ensure_ascii=False, allow_nan=False) + "\n"
-    with path.open("a", encoding="utf-8") as stream:
-        fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
-        try:
-            stream.write(line)
-            stream.flush()
-        finally:
-            fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
-    return path
+from liars_agent.ui.common import (
+    AGENT_LABELS,
+    DEFAULT_HUMAN_LOG_PATH,
+    MODEL_MODES,
+    RULE_CHOICES,
+    V6_PERSONA_SPEC_MAP,
+    AgentFactory,
+    _HumanPlayer,
+    agent_label as _agent_label,
+    append_game_log,
+    assign_blind_box_personas_to_agents,
+    build_agent_by_spec,
+    configured_agent_factory,
+    extract_v6_persona_chains,
+    parse_auth_credentials,
+    resolve_ai_preset,
+    resolve_available_ai_choices,
+    resolve_default_ai_seats,
+    resolve_default_temperature,
+)
 
 
 def load_human_game_logs(log_path: str | Path | None) -> list[dict[str, Any]]:
@@ -346,21 +145,7 @@ class InteractiveSessionManager:
         environment_seed = secrets.randbits(128) if game_seed is None else game_seed
         agents = [self.agent_factory(spec, secrets.randbits(64) if game_seed is None else game_seed + idx)
                   for idx, spec in enumerate(specs)]
-        blind_box_indices = [
-            idx
-            for idx, ag in enumerate(agents)
-            if getattr(getattr(ag, "persona_scheduler", None), "mode", None) == "blind_box"
-        ]
-        if blind_box_indices:
-            from liars_agent.training.v6_personas import assign_distinct_blind_box_personas
-            assigned = assign_distinct_blind_box_personas(len(blind_box_indices), environment_seed)
-            for seat_idx, pid in zip(blind_box_indices, assigned):
-                sched = getattr(agents[seat_idx], "persona_scheduler")
-                agents[seat_idx].persona_scheduler = replace(
-                    sched,
-                    initial_persona_id=pid,
-                    seed=environment_seed + seat_idx,
-                )
+        assign_blind_box_personas_to_agents(agents, environment_seed)
         for agent in agents:
             if hasattr(agent, "include_belief_in_select"):
                 agent.include_belief_in_select = bool(include_belief)
@@ -831,23 +616,8 @@ def summarize_replay_personas(replay: GameReplayBundle | None) -> str:
     """Summarize each seat's initial persona and mid-game persona switches after game completion."""
     if replay is None:
         return ""
-    from liars_agent.training.v6_personas import V6_PERSONA_BY_ID, parse_persona_from_style_tag
-    by_seat: dict[int, list[tuple[int, str]]] = {}
-    for step in replay.steps:
-        if isinstance(step, dict):
-            dec = step.get("decision_record") or {}
-            actor_seat = int(step["actor_seat"])
-            round_id = int(step["round_id"])
-        else:
-            dec = getattr(step, "decision_record", None) or {}
-            actor_seat = int(step.actor_seat)
-            round_id = int(step.round_id)
-        pid = parse_persona_from_style_tag(dec.get("estimated_opponent_style"))
-        if pid is None:
-            continue
-        hist = by_seat.setdefault(actor_seat, [])
-        if not hist or hist[-1][1] != pid:
-            hist.append((round_id, pid))
+    from liars_agent.training.v6_personas import V6_PERSONA_BY_ID
+    by_seat = extract_v6_persona_chains(replay)
     if not by_seat:
         return ""
     lines = ["**🎭 终局盲盒牌风揭晓（对局中严格隐藏）：**"]
@@ -867,50 +637,10 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
 
     config = dict(model_config or {})
     agent_factory = configured_agent_factory(config, prewarm=False) if config else build_agent_by_spec
-    is_v6_ui = config.get("method_version") == "adaptive_v6"
-    ai_choices = list(RULE_CHOICES)
-    if config.get("classifier_weights"):
-        ai_choices.append("small_classifier")
-    if config.get("base_model"):
-        ai_choices.append("qwen35_9b_zero_shot")
-    if config.get("sft_adapter"):
-        ai_choices.append("qwen35_9b_lora_sft")
-        if is_v6_ui:
-            ai_choices.append("qwen35_9b_lora_sft_blind_box")
-    if config.get("rs_adapter"):
-        ai_choices.append("qwen35_9b_lora_rs")
-    if config.get("rl_adapter"):
-        ai_choices.append("qwen35_9b_lora_rl")
-        if is_v6_ui:
-            ai_choices.extend(
-                k for k in V6_PERSONA_SPEC_MAP if k.startswith("qwen35_9b_lora_rl")
-            )
-    if config.get("rl_v2_adapter"):
-        ai_choices.append("qwen35_9b_lora_rl_v2")
-
+    ai_choices = resolve_available_ai_choices(config)
     all_seat_choices = [("真人玩家 (human)", "human")] + [(_agent_label(c), c) for c in ai_choices]
-    if is_v6_ui and "qwen35_9b_lora_rl_blind_box" in ai_choices:
-        default_s1 = "qwen35_9b_lora_rl_blind_box"
-        default_s2 = "qwen35_9b_lora_rl_blind_box"
-        default_s3 = "qwen35_9b_lora_rl_blind_box"
-    else:
-        default_s1 = (
-            "qwen35_9b_lora_rl" if "qwen35_9b_lora_rl" in ai_choices
-            else ("qwen35_9b_lora_sft" if "qwen35_9b_lora_sft" in ai_choices else "honest_conservative")
-        )
-        default_s2 = (
-            "qwen35_9b_lora_rl_v2" if "qwen35_9b_lora_rl_v2" in ai_choices
-            else ("qwen35_9b_lora_sft" if "qwen35_9b_lora_rl" in ai_choices and "qwen35_9b_lora_sft" in ai_choices
-                  else ("qwen35_9b_lora_rs" if "qwen35_9b_lora_rs" in ai_choices else "aggressive_bluffer"))
-        )
-        default_s3 = "qwen35_9b_lora_sft" if ("qwen35_9b_lora_rl" in ai_choices and "qwen35_9b_lora_rl_v2" in ai_choices and "qwen35_9b_lora_sft" in ai_choices) else "card_counter"
-    default_temp = float(
-        config.get("sampling", {}).get(
-            "temperature",
-            V6_DEFAULT_SAMPLING_TEMPERATURE if is_v6_ui else 0.55,
-        )
-    )
-    default_temp = min(0.9, max(0.2, round(default_temp / 0.05) * 0.05))
+    default_s1, default_s2, default_s3 = resolve_default_ai_seats(config)
+    default_temp = resolve_default_temperature(config)
 
     with gr.Blocks(title="骗子酒馆 AI 决策复盘工作台") as demo:
         session_state = gr.State(None)
@@ -1077,50 +807,16 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
             return md, data
 
         def preset_blindbox():
-            if "qwen35_9b_lora_rl_blind_box" in ai_choices:
-                return (
-                    "human",
-                    "qwen35_9b_lora_rl_blind_box",
-                    "qwen35_9b_lora_rl_blind_box",
-                    "qwen35_9b_lora_rl_blind_box",
-                )
-            if "qwen35_9b_lora_sft_blind_box" in ai_choices:
-                return (
-                    "human",
-                    "qwen35_9b_lora_sft_blind_box",
-                    "qwen35_9b_lora_sft_blind_box",
-                    "qwen35_9b_lora_sft_blind_box",
-                )
-            if "qwen35_9b_lora_rl" in ai_choices:
-                return ("human", "qwen35_9b_lora_rl", "qwen35_9b_lora_rl", "qwen35_9b_lora_rl")
-            return ("human", "card_counter", "aggressive_bluffer", "chameleon_adaptive")
+            return ("human", *resolve_ai_preset("blindbox", ai_choices))
 
         def preset_mixed():
-            if "qwen35_9b_lora_rl" in ai_choices:
-                return (
-                    "human",
-                    "qwen35_9b_lora_rl",
-                    "qwen35_9b_lora_sft" if "qwen35_9b_lora_sft" in ai_choices else "chameleon_adaptive",
-                    "card_counter",
-                )
-            return (
-                "human",
-                "qwen35_9b_lora_sft" if "qwen35_9b_lora_sft" in ai_choices else "card_counter",
-                "qwen35_9b_lora_rs" if "qwen35_9b_lora_rs" in ai_choices else "chameleon_adaptive",
-                "card_counter",
-            )
+            return ("human", *resolve_ai_preset("mixed", ai_choices))
 
         def preset_hard():
-            if "qwen35_9b_lora_rl" in ai_choices:
-                s2 = "qwen35_9b_lora_rl_v2" if "qwen35_9b_lora_rl_v2" in ai_choices else "qwen35_9b_lora_rl"
-                s3 = "qwen35_9b_lora_sft" if "qwen35_9b_lora_sft" in ai_choices else "qwen35_9b_lora_rl"
-                return ("human", "qwen35_9b_lora_rl", s2, s3)
-            if "qwen35_9b_lora_sft" in ai_choices and "qwen35_9b_lora_rs" in ai_choices:
-                return ("human", "qwen35_9b_lora_sft", "qwen35_9b_lora_rs", "qwen35_9b_lora_sft")
-            return ("human", "card_counter", "chameleon_adaptive", "paranoid_hunter")
+            return ("human", *resolve_ai_preset("hard", ai_choices))
 
         def preset_rule():
-            return ("human", "card_counter", "aggressive_bluffer", "chameleon_adaptive")
+            return ("human", *resolve_ai_preset("rule", ai_choices))
 
         outputs = [
             session_state, table_html, state_out, action_in, action_btn, resume_btn,
@@ -1144,26 +840,6 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
     if prewarm and hasattr(agent_factory, "start_prewarm"):
         agent_factory.start_prewarm()
     return demo
-
-
-def parse_auth_credentials(raw: str | None) -> list[tuple[str, str]] | None:
-    """Parse `user:pass` (or comma-separated `u1:p1,u2:p2`) for Gradio basic auth."""
-    if raw is None or not raw.strip():
-        return None
-    pairs: list[tuple[str, str]] = []
-    for entry in raw.split(","):
-        item = entry.strip()
-        if not item:
-            continue
-        if ":" not in item:
-            raise ValueError("Invalid --auth format; expected `username:password`.")
-        user, password = item.split(":", 1)
-        if not user.strip() or not password:
-            raise ValueError("Auth username and password must both be non-empty.")
-        pairs.append((user.strip(), password))
-    if not pairs:
-        raise ValueError("No valid `username:password` credentials found.")
-    return pairs
 
 
 def launch_ui(

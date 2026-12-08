@@ -1,0 +1,24 @@
+[Unit]
+Description=Liar's Agent Multiplayer WebUI (FastAPI + SSE)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/root/liars-agent
+EnvironmentFile=-/etc/environment
+EnvironmentFile=/etc/liars-agent/multiplayer.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/root/liars-agent/.venv/bin/python -m liars_agent.ui.server \
+  --host 0.0.0.0 \
+  --port 7860 \
+  --max-rooms 16 \
+  --max-concurrent-ai 8
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
