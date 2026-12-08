@@ -28,6 +28,17 @@
     toastTimer: null,
     hostClaimUnlockAt: null,
     hostClaimTimer: null,
+    chatOpen: false,
+    chatInitialized: false,
+    chatBySeq: new Map(),
+    chatEvictedUpToSeq: 0,
+    chatUnreadCount: 0,
+    chatSending: false,
+    chatComposing: false,
+    chatCompositionEndedAt: -Infinity,
+    chatPinnedBottom: true,
+    chatSessionEpoch: 0,
+    chatErrorTimer: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -114,9 +125,13 @@
       data = null;
     }
     if (!res.ok) {
-      const err = new Error((data && data.detail) || `请求失败 (${res.status})`);
+      const detailText =
+        data && typeof data.detail === "string" && data.detail.trim()
+          ? data.detail
+          : `请求失败 (${res.status})`;
+      const err = new Error(detailText);
       err.status = res.status;
-      err.code = data && data.code;
+      err.code = data && typeof data.code === "string" ? data.code : undefined;
       throw err;
     }
     return data;
@@ -154,6 +169,7 @@
     closeSse();
     stopHostClaimTimer();
     clearTimeout(state.resolutionTimer);
+    resetChatState();
     state.roomCode = null;
     state.playerToken = null;
     state.playerId = null;
@@ -209,9 +225,18 @@
     };
 
     es.addEventListener("state", (ev) => {
+      if (state.sse !== es || state.roomCode !== targetRoomCode) return;
       try {
         const nextView = JSON.parse(ev.data);
         applyRoomView(nextView);
+      } catch (_) {}
+    });
+
+    es.addEventListener("chat", (ev) => {
+      if (state.sse !== es || state.roomCode !== targetRoomCode) return;
+      try {
+        const msg = JSON.parse(ev.data);
+        ingestChatMessages([msg], { countUnread: true });
       } catch (_) {}
     });
 
@@ -265,12 +290,14 @@
   }
 
   async function enterRoomSession(resp, nickname) {
+    resetChatState();
     state.roomCode = resp.room_code;
     state.playerToken = resp.player_token;
     state.playerId = resp.player_id;
     state.lastVersion = -1;
     state.lastLobbySig = null;
     state.lastSeenResolutionRound = 0;
+    syncChatLimitsFromOptions();
     saveTabSession(resp.room_code, resp.player_token, resp.player_id, nickname || resp.state?.me?.nickname || "");
     const nextUrl = new URL(window.location.href);
     nextUrl.searchParams.set("room", resp.room_code);
@@ -298,6 +325,10 @@
 
     $("room-code-display").textContent = view.room_code;
     updateHostClaimControl(view);
+    updateChatHeaderMeta(view);
+    if (Array.isArray(view.chat_messages)) {
+      ingestChatMessages(view.chat_messages, { countUnread: state.chatInitialized });
+    }
 
     $("view-lobby").classList.toggle("hidden", view.status !== "lobby");
     $("view-game").classList.toggle("hidden", view.status !== "playing" && view.status !== "paused_ai");
@@ -889,6 +920,368 @@
     renderPastRoundsLog($("finished-rounds-log"), g.past_rounds_history);
   }
 
+  // ---- Floating Room Chat ----
+
+  function getChatMaxLen() {
+    const raw = Number(state.options && state.options.chat && state.options.chat.max_message_len);
+    return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 200;
+  }
+
+  function getChatMaxHistory() {
+    const raw = Number(state.options && state.options.chat && state.options.chat.max_history);
+    return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 100;
+  }
+
+  function syncChatLimitsFromOptions() {
+    const input = $("chat-input");
+    if (!input) return;
+    const maxLen = getChatMaxLen();
+    input.maxLength = maxLen;
+    updateChatCharCount();
+  }
+
+  function updateChatCharCount() {
+    const input = $("chat-input");
+    const countEl = $("chat-char-count");
+    if (!input || !countEl) return;
+    const maxLen = getChatMaxLen();
+    const len = input.value.length;
+    countEl.textContent = `${len}/${maxLen}`;
+    countEl.classList.toggle("near-limit", len >= Math.floor(maxLen * 0.85));
+  }
+
+  function clearChatError() {
+    clearTimeout(state.chatErrorTimer);
+    state.chatErrorTimer = null;
+    const el = $("chat-error");
+    if (el) {
+      el.textContent = "";
+      el.classList.add("hidden");
+    }
+  }
+
+  function showChatError(message) {
+    const el = $("chat-error");
+    if (!el) return;
+    el.textContent = message;
+    el.classList.remove("hidden");
+    clearTimeout(state.chatErrorTimer);
+    state.chatErrorTimer = setTimeout(() => {
+      el.classList.add("hidden");
+    }, 4500);
+  }
+
+  function updateChatUnreadBadge() {
+    const badge = $("chat-unread-badge");
+    const fab = $("chat-fab");
+    if (!badge || !fab) return;
+    const count = state.chatUnreadCount;
+    if (count > 0 && !state.chatOpen) {
+      badge.textContent = count > 99 ? "99+" : String(count);
+      badge.classList.remove("hidden");
+      fab.classList.add("chat-fab-has-unread");
+    } else {
+      badge.textContent = "0";
+      badge.classList.add("hidden");
+      fab.classList.remove("chat-fab-has-unread");
+    }
+  }
+
+  function updateChatHeaderMeta(view) {
+    const badge = $("chat-online-badge");
+    if (!badge || !view) return;
+    const onlineHumans = (view.seats || []).filter((s) => s.is_human && s.connected).length;
+    badge.textContent = `${onlineHumans} 人在线`;
+    badge.className = `pill ${onlineHumans > 0 ? "pill-ok" : "pill-muted"}`;
+  }
+
+  function isChatNearBottom(listEl) {
+    if (!listEl) return true;
+    return listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight <= 48;
+  }
+
+  function scrollChatToBottom() {
+    const listEl = $("chat-messages");
+    if (listEl) {
+      listEl.scrollTop = listEl.scrollHeight;
+    }
+    state.chatPinnedBottom = true;
+    const jumpBtn = $("chat-jump-btn");
+    if (jumpBtn) jumpBtn.classList.add("hidden");
+  }
+
+  function setChatOpen(open) {
+    const panel = $("chat-panel");
+    const fab = $("chat-fab");
+    if (!panel || !fab) return;
+    state.chatOpen = Boolean(open);
+    panel.classList.toggle("hidden", !state.chatOpen);
+    fab.classList.toggle("hidden", state.chatOpen);
+    fab.setAttribute("aria-expanded", String(state.chatOpen));
+    if (state.chatOpen) {
+      state.chatUnreadCount = 0;
+      updateChatUnreadBadge();
+      scrollChatToBottom();
+      const input = $("chat-input");
+      if (input && !window.matchMedia("(max-width: 640px)").matches) {
+        input.focus();
+      }
+    }
+  }
+
+  function resetChatState() {
+    state.chatSessionEpoch += 1;
+    state.chatOpen = false;
+    state.chatInitialized = false;
+    state.chatBySeq.clear();
+    state.chatEvictedUpToSeq = 0;
+    state.chatUnreadCount = 0;
+    state.chatSending = false;
+    state.chatComposing = false;
+    state.chatCompositionEndedAt = -Infinity;
+    state.chatPinnedBottom = true;
+    clearChatError();
+
+    const panel = $("chat-panel");
+    const fab = $("chat-fab");
+    const jumpBtn = $("chat-jump-btn");
+    const input = $("chat-input");
+    const sendBtn = $("chat-send-btn");
+    if (panel) panel.classList.add("hidden");
+    if (fab) {
+      fab.classList.remove("hidden", "chat-fab-has-unread");
+      fab.setAttribute("aria-expanded", "false");
+    }
+    if (jumpBtn) jumpBtn.classList.add("hidden");
+    if (input) {
+      input.value = "";
+      input.readOnly = false;
+    }
+    if (sendBtn) sendBtn.disabled = false;
+    updateChatUnreadBadge();
+    updateChatCharCount();
+    renderChatMessages();
+  }
+
+  function formatChatTime(isoStr) {
+    if (!isoStr) return "";
+    const dt = new Date(isoStr);
+    if (Number.isNaN(dt.getTime())) return "";
+    const hh = String(dt.getHours()).padStart(2, "0");
+    const mm = String(dt.getMinutes()).padStart(2, "0");
+    return `${hh}:${mm}`;
+  }
+
+  function buildChatItemElement(msg) {
+    const wrap = document.createElement("div");
+    wrap.className = "chat-item";
+    wrap.dataset.seq = String(msg.seq);
+
+    if (msg.kind === "system") {
+      wrap.classList.add("chat-item-system");
+      const pill = document.createElement("span");
+      pill.className = "chat-system-pill";
+      const timeStr = formatChatTime(msg.created_at);
+      pill.textContent = timeStr ? `${msg.text} · ${timeStr}` : msg.text;
+      wrap.appendChild(pill);
+      return wrap;
+    }
+
+    const isSelf = Boolean(msg.sender_player_id && msg.sender_player_id === state.playerId);
+    wrap.classList.add(isSelf ? "chat-item-self" : "chat-item-other");
+
+    const meta = document.createElement("div");
+    meta.className = "chat-meta";
+    const nameEl = document.createElement("span");
+    const seatPrefix = typeof msg.sender_seat === "number" ? `Seat ${msg.sender_seat}` : "";
+    if (isSelf) {
+      nameEl.textContent = seatPrefix ? `我（${seatPrefix}）` : "我";
+    } else {
+      const nick = msg.sender_name || "玩家";
+      nameEl.textContent = seatPrefix ? `${seatPrefix} · ${nick}` : nick;
+    }
+    meta.appendChild(nameEl);
+    if (msg.sender_alive === false) {
+      meta.appendChild(makePill("观战", "pill-dead"));
+    }
+    const timeStr = formatChatTime(msg.created_at);
+    if (timeStr) {
+      const timeEl = document.createElement("span");
+      timeEl.className = "chat-time mono";
+      timeEl.textContent = timeStr;
+      meta.appendChild(timeEl);
+    }
+
+    const bubble = document.createElement("div");
+    bubble.className = "chat-bubble";
+    bubble.textContent = msg.text || "";
+
+    wrap.append(meta, bubble);
+    return wrap;
+  }
+
+  function renderChatMessages() {
+    const listEl = $("chat-messages");
+    if (!listEl) return;
+    listEl.replaceChildren();
+    if (state.chatBySeq.size === 0) {
+      const empty = document.createElement("div");
+      empty.className = "chat-empty";
+      empty.textContent = "暂无聊天消息，打个招呼或开始心理博弈吧～";
+      listEl.appendChild(empty);
+      return;
+    }
+    const ordered = [...state.chatBySeq.values()].sort((a, b) => a.seq - b.seq);
+    for (const msg of ordered) {
+      listEl.appendChild(buildChatItemElement(msg));
+    }
+  }
+
+  function getMinCachedChatSeq() {
+    let minSeq = Infinity;
+    for (const k of state.chatBySeq.keys()) {
+      if (k < minSeq) minSeq = k;
+    }
+    return minSeq;
+  }
+
+  function ingestChatMessages(messages, { countUnread = false, forceScroll = false } = {}) {
+    if (!Array.isArray(messages)) return;
+    const maxHistory = getChatMaxHistory();
+    const sorted = [...messages]
+      .filter((m) => m && typeof m.seq === "number")
+      .sort((a, b) => a.seq - b.seq);
+
+    let addedCount = 0;
+    let hasNewFromSelf = false;
+    for (const msg of sorted) {
+      if (msg.seq <= state.chatEvictedUpToSeq || state.chatBySeq.has(msg.seq)) {
+        continue;
+      }
+      if (state.chatBySeq.size >= maxHistory && msg.seq < getMinCachedChatSeq()) {
+        continue;
+      }
+      state.chatBySeq.set(msg.seq, msg);
+      addedCount += 1;
+      const isSelf = Boolean(msg.sender_player_id && msg.sender_player_id === state.playerId);
+      if (msg.kind === "user" && isSelf) {
+        hasNewFromSelf = true;
+      }
+      if (countUnread && !state.chatOpen && msg.kind === "user" && !isSelf) {
+        state.chatUnreadCount += 1;
+      }
+    }
+
+    if (state.chatBySeq.size > maxHistory) {
+      const keysAsc = [...state.chatBySeq.keys()].sort((a, b) => a - b);
+      const overflow = state.chatBySeq.size - maxHistory;
+      for (let i = 0; i < overflow; i++) {
+        const evictedSeq = keysAsc[i];
+        state.chatBySeq.delete(evictedSeq);
+        if (evictedSeq > state.chatEvictedUpToSeq) {
+          state.chatEvictedUpToSeq = evictedSeq;
+        }
+      }
+    }
+
+    state.chatInitialized = true;
+    updateChatUnreadBadge();
+
+    const listEl = $("chat-messages");
+    if (!listEl) return;
+    if (addedCount === 0 && listEl.childElementCount > 0) {
+      return;
+    }
+
+    const wasAtBottom = state.chatOpen
+      ? state.chatPinnedBottom || isChatNearBottom(listEl)
+      : true;
+    const prevScrollTop = listEl.scrollTop;
+
+    renderChatMessages();
+
+    if (state.chatOpen) {
+      if (forceScroll || wasAtBottom || hasNewFromSelf) {
+        scrollChatToBottom();
+      } else if (addedCount > 0) {
+        listEl.scrollTop = prevScrollTop;
+        const jumpBtn = $("chat-jump-btn");
+        if (jumpBtn) jumpBtn.classList.remove("hidden");
+      }
+    }
+  }
+
+  function isImeActiveOrRecent(ev) {
+    if (state.chatComposing) return true;
+    if (ev && (ev.isComposing || ev.keyCode === 229)) return true;
+    return performance.now() - state.chatCompositionEndedAt < 50;
+  }
+
+  async function sendChatMessage() {
+    if (!state.roomCode || !state.playerToken || state.chatSending) return;
+    const input = $("chat-input");
+    const sendBtn = $("chat-send-btn");
+    if (!input || !sendBtn) return;
+
+    const rawText = input.value;
+    if (!rawText.trim()) {
+      showChatError("消息内容不能为空。");
+      return;
+    }
+
+    const targetRoomCode = state.roomCode;
+    const targetToken = state.playerToken;
+    const epoch = state.chatSessionEpoch;
+
+    state.chatSending = true;
+    input.readOnly = true;
+    sendBtn.disabled = true;
+    clearChatError();
+
+    try {
+      const resp = await apiRequest(`/api/rooms/${encodeURIComponent(targetRoomCode)}/chat`, {
+        method: "POST",
+        body: { text: rawText },
+        usePlayerToken: true,
+      });
+      if (
+        state.chatSessionEpoch !== epoch ||
+        state.roomCode !== targetRoomCode ||
+        state.playerToken !== targetToken
+      ) {
+        return;
+      }
+      input.value = "";
+      updateChatCharCount();
+      if (resp && resp.message) {
+        ingestChatMessages([resp.message], { countUnread: false, forceScroll: true });
+      }
+    } catch (err) {
+      if (
+        state.chatSessionEpoch !== epoch ||
+        state.roomCode !== targetRoomCode ||
+        state.playerToken !== targetToken
+      ) {
+        return;
+      }
+      if (err.status === 401 || err.status === 404) {
+        handleSessionTerminated(err.message || "房间连接已失效。");
+        return;
+      }
+      showChatError(err.message);
+      showToast(err.message, "error");
+    } finally {
+      if (state.chatSessionEpoch === epoch) {
+        state.chatSending = false;
+        input.readOnly = false;
+        sendBtn.disabled = false;
+        if (state.chatOpen && !window.matchMedia("(max-width: 640px)").matches) {
+          input.focus();
+        }
+      }
+    }
+  }
+
   // ---- Actions ----
 
   async function patchConfig(payload) {
@@ -1011,6 +1404,7 @@
 
     try {
       state.options = await apiRequest("/api/options");
+      syncChatLimitsFromOptions();
       $("server-mode-label").textContent =
         state.options.method_version === "rule_only"
           ? "离线规则模式"
@@ -1049,6 +1443,7 @@
     updateAuthBar();
     try {
       state.options = await apiRequest("/api/options");
+      syncChatLimitsFromOptions();
     } catch (_) {}
     const restored = await tryAutoReconnectTab();
     if (!restored) {
@@ -1304,6 +1699,52 @@
         applyRoomView(view);
       } catch (err) {
         showToast(err.message, "error");
+      }
+    });
+
+    // Floating room chat bindings
+    $("chat-fab").addEventListener("click", () => setChatOpen(true));
+    $("chat-close-btn").addEventListener("click", () => setChatOpen(false));
+    $("chat-jump-btn").addEventListener("click", () => scrollChatToBottom());
+
+    $("chat-messages").addEventListener("scroll", () => {
+      const listEl = $("chat-messages");
+      state.chatPinnedBottom = isChatNearBottom(listEl);
+      if (state.chatPinnedBottom) {
+        $("chat-jump-btn").classList.add("hidden");
+      }
+    });
+
+    const chatInput = $("chat-input");
+    chatInput.addEventListener("compositionstart", () => {
+      state.chatComposing = true;
+    });
+    chatInput.addEventListener("compositionend", () => {
+      state.chatComposing = false;
+      state.chatCompositionEndedAt = performance.now();
+      updateChatCharCount();
+    });
+    chatInput.addEventListener("input", () => {
+      updateChatCharCount();
+      clearChatError();
+    });
+    chatInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && isImeActiveOrRecent(e)) {
+        e.preventDefault();
+      }
+    });
+
+    $("chat-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (isImeActiveOrRecent(null)) return;
+      sendChatMessage();
+    });
+
+    $("chat-panel").addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && state.chatOpen && !isImeActiveOrRecent(e)) {
+        e.preventDefault();
+        setChatOpen(false);
+        $("chat-fab").focus();
       }
     });
   }

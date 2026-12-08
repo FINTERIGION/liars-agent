@@ -34,6 +34,9 @@ from liars_agent.ui.common import (
     validate_multiplayer_log_path,
 )
 from liars_agent.ui.rooms import (
+    CHAT_RATE_LIMIT_MAX_EVENTS,
+    CHAT_RATE_LIMIT_WINDOW_SEC,
+    MAX_CHAT_MESSAGE_LEN,
     RoomAuthError,
     RoomError,
     RoomManager,
@@ -265,6 +268,10 @@ class SubmitActionRequest(BaseModel):
     expected_version: int | None = None
 
 
+class SendChatRequest(BaseModel):
+    text: str = Field(..., max_length=MAX_CHAT_MESSAGE_LEN * 4)
+
+
 def _format_sse(event_name: str, payload: dict[str, Any]) -> str:
     data = json.dumps(payload, ensure_ascii=False, allow_nan=False)
     return f"event: {event_name}\ndata: {data}\n\n"
@@ -289,6 +296,8 @@ def create_multiplayer_app(
     login_rate_limit: int = 20,
     create_room_rate_limit: int = 10,
     join_fail_rate_limit: int = 30,
+    chat_rate_limit_max: int = CHAT_RATE_LIMIT_MAX_EVENTS,
+    chat_rate_limit_window_sec: float = CHAT_RATE_LIMIT_WINDOW_SEC,
     sse_keepalive_sec: float = SSE_KEEPALIVE_SEC,
 ) -> FastAPI:
     """Build the FastAPI multiplayer application without binding a socket."""
@@ -317,6 +326,8 @@ def create_multiplayer_app(
         host_transfer_grace_sec=host_transfer_grace_sec,
         empty_room_ttl_sec=empty_room_ttl_sec,
         idle_room_ttl_sec=idle_room_ttl_sec,
+        chat_rate_limit_max=chat_rate_limit_max,
+        chat_rate_limit_window_sec=chat_rate_limit_window_sec,
     )
 
     auth_pairs = list(auth) if auth else None
@@ -567,7 +578,7 @@ def create_multiplayer_app(
                     if item is None:
                         break
                     ev_name = item.get("event", "state")
-                    payload = item["data"] if ev_name == "state" and "data" in item else item
+                    payload = item["data"] if "data" in item else item
                     yield _format_sse(ev_name, payload)
             finally:
                 room.unsubscribe_sse(sub)
@@ -679,6 +690,17 @@ def create_multiplayer_app(
     ):
         room = manager.get_room(code)
         return room.rematch(x_player_token)
+
+    @app.post("/api/rooms/{code}/chat")
+    async def send_chat(
+        code: str,
+        body: SendChatRequest,
+        _user: str | None = Depends(require_site_auth),
+        x_player_token: str | None = Header(default=None, alias="X-Player-Token"),
+    ):
+        room = manager.get_room(code)
+        message = room.send_chat(x_player_token, body.text)
+        return {"message": message}
 
     @app.post("/api/rooms/{code}/leave")
     async def leave_room(

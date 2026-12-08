@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>骗子酒馆 AI · 多人联机 Demo</title>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=2" />
 </head>
 <body>
   <div class="app-shell">
@@ -222,9 +222,47 @@
           <ul id="finished-rounds-log" class="event-list"></ul>
         </section>
       </section>
+
+      <!-- Floating Room Chat Widget (Lobby / Playing / Finished) -->
+      <aside id="chat-widget" class="chat-widget" aria-label="房间实时聊天">
+        <button id="chat-fab" class="chat-fab" type="button" aria-expanded="false" aria-controls="chat-panel">
+          <span class="chat-fab-icon" aria-hidden="true">💬</span>
+          <span>房间聊天</span>
+          <span id="chat-unread-badge" class="chat-unread-badge hidden">0</span>
+        </button>
+
+        <section id="chat-panel" class="chat-panel hidden" role="dialog" aria-label="房间实时聊天">
+          <header class="chat-header">
+            <div class="chat-header-title">
+              <span aria-hidden="true">💬</span>
+              <strong>房间聊天</strong>
+              <span id="chat-online-badge" class="pill pill-muted">0 人在线</span>
+            </div>
+            <button id="chat-close-btn" class="btn btn-ghost btn-sm" type="button" aria-label="收起聊天">收起</button>
+          </header>
+
+          <div class="chat-body-wrap">
+            <div id="chat-messages" class="chat-messages" role="log" aria-live="polite"></div>
+            <button id="chat-jump-btn" class="chat-jump-btn hidden" type="button">↓ 查看新消息</button>
+          </div>
+
+          <div id="chat-error" class="chat-error hidden" role="alert"></div>
+
+          <form id="chat-form" class="chat-form">
+            <div class="chat-input-row">
+              <input id="chat-input" type="text" autocomplete="off" placeholder="打字交流，回车发送…" aria-label="输入聊天消息" />
+              <button id="chat-send-btn" class="btn btn-primary btn-sm" type="submit">发送</button>
+            </div>
+            <div class="chat-form-meta">
+              <span class="muted">仅真人玩家交流，AI 不参与聊天</span>
+              <span id="chat-char-count" class="chat-char-count mono">0/200</span>
+            </div>
+          </form>
+        </section>
+      </aside>
     </main>
   </div>
 
-  <script src="/static/app.js" defer></script>
+  <script src="/static/app.js?v=2" defer></script>
 </body>
 </html>

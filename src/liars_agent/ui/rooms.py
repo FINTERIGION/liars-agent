@@ -18,6 +18,7 @@ Architecture invariants:
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
@@ -27,6 +28,7 @@ import logging
 import math
 from pathlib import Path
 import random
+import re
 import secrets
 import threading
 import time
@@ -68,6 +70,15 @@ DEFAULT_HOST_TRANSFER_GRACE_SEC = 45.0
 DEFAULT_EMPTY_ROOM_TTL_SEC = 900.0
 DEFAULT_IDLE_ROOM_TTL_SEC = 3600.0
 SCHEMA_VERSION = "multiplayer_ui_game_v1"
+MAX_CHAT_HISTORY = 100
+MAX_CHAT_MESSAGE_LEN = 200
+CHAT_RATE_LIMIT_MAX_EVENTS = 8
+CHAT_RATE_LIMIT_WINDOW_SEC = 10.0
+_TERMINATION_EVENTS = frozenset({"kicked", "taken_over", "left", "closed"})
+_CHAT_WS_RE = re.compile(r"[\r\n\t\u2028\u2029]+")
+_CHAT_CTRL_RE = re.compile(
+    r"[\x00-\x1f\x7f-\x9f\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]"
+)
 
 
 class RoomError(Exception):
@@ -104,6 +115,16 @@ class RoomValidationError(RoomError):
         super().__init__(message, status_code=400, code=code)
 
 
+class RoomRateLimitError(RoomError):
+    def __init__(
+        self,
+        message: str = "发言过于频繁，请稍后再试。",
+        *,
+        code: str = "chat_rate_limited",
+    ) -> None:
+        super().__init__(message, status_code=429, code=code)
+
+
 def _hash_secret(raw: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
@@ -126,6 +147,21 @@ def _normalize_room_code(raw: str) -> str:
     return code
 
 
+def _normalize_chat_text(raw: Any) -> str:
+    if not isinstance(raw, str):
+        raise RoomValidationError("消息内容必须是文本。", code="empty_chat_message")
+    collapsed = _CHAT_WS_RE.sub(" ", raw)
+    cleaned = _CHAT_CTRL_RE.sub("", collapsed).strip()
+    if not cleaned:
+        raise RoomValidationError("消息内容不能为空。", code="empty_chat_message")
+    if len(cleaned) > MAX_CHAT_MESSAGE_LEN:
+        raise RoomValidationError(
+            f"消息长度不能超过 {MAX_CHAT_MESSAGE_LEN} 字。",
+            code="chat_too_long",
+        )
+    return cleaned
+
+
 def _sanitize_ai_error(exc: Exception, seat: int) -> str:
     name = type(exc).__name__
     if name == "BudgetExceededError":
@@ -139,32 +175,95 @@ def _sanitize_save_error(exc: Exception) -> str:
     return f"本地对局保存失败（{type(exc).__name__}），请检查服务端磁盘日志。"
 
 
+def _pop_oldest_event(buf: list[dict[str, Any] | None], predicate) -> bool:
+    for idx, entry in enumerate(buf):
+        if entry is not None and predicate(entry):
+            buf.pop(idx)
+            return True
+    return False
+
+
 def _enqueue_latest(queue: asyncio.Queue[dict[str, Any] | None], item: dict[str, Any] | None) -> None:
-    """Threadsafe queue push: for shutdown sentinel or state snapshot, keep latest without blocking."""
-    if item is None:
-        while queue.full():
-            try:
-                queue.get_nowait()
-            except asyncio.QueueEmpty:
-                break
+    """Threadsafe priority-aware queue push preserving state snapshots & shutdown sentinels."""
+    buf: list[dict[str, Any] | None] = []
+    while not queue.empty():
         try:
-            queue.put_nowait(None)
-        except asyncio.QueueFull:
-            pass
-        return
-    while queue.full():
-        try:
-            dropped = queue.get_nowait()
-            if dropped is None:
-                # Never overwrite a shutdown sentinel.
-                queue.put_nowait(None)
-                return
+            buf.append(queue.get_nowait())
         except asyncio.QueueEmpty:
             break
-    try:
-        queue.put_nowait(item)
-    except asyncio.QueueFull:
-        pass
+
+    # Once a shutdown sentinel (None) is queued, never enqueue anything after it.
+    if any(entry is None for entry in buf):
+        for entry in buf:
+            try:
+                queue.put_nowait(entry)
+            except asyncio.QueueFull:
+                break
+        return
+
+    cap = queue.maxsize
+    has_cap = cap > 0
+
+    if item is None:
+        buf = [
+            entry
+            for entry in buf
+            if entry is not None and entry.get("event") in _TERMINATION_EVENTS
+        ]
+        if has_cap:
+            max_terms = max(0, cap - 1)
+            if max_terms == 0:
+                buf = []
+            elif len(buf) > max_terms:
+                buf = buf[-max_terms:]
+        buf.append(None)
+    else:
+        ev = item.get("event", "state")
+        has_termination = any(
+            entry is not None and entry.get("event") in _TERMINATION_EVENTS for entry in buf
+        )
+        if ev in _TERMINATION_EVENTS:
+            if has_cap:
+                while len(buf) >= cap:
+                    if _pop_oldest_event(buf, lambda e: e.get("event") == "chat"):
+                        continue
+                    if _pop_oldest_event(buf, lambda e: e.get("event", "state") == "state"):
+                        continue
+                    buf.pop(0)
+            buf.append(item)
+        elif has_termination:
+            # Drop post-termination state/chat frames interleaved before None sentinel.
+            pass
+        elif ev == "state":
+            buf = [
+                entry
+                for entry in buf
+                if entry is None or entry.get("event", "state") != "state"
+            ]
+            if has_cap:
+                while len(buf) >= cap:
+                    if not _pop_oldest_event(buf, lambda e: e.get("event") == "chat"):
+                        break
+            if not has_cap or len(buf) < cap:
+                buf.append(item)
+        elif ev == "chat":
+            if has_cap and len(buf) >= cap:
+                if _pop_oldest_event(buf, lambda e: e.get("event") == "chat"):
+                    buf.append(item)
+                # Else queue is full of higher-priority state/termination items; drop incoming chat.
+            else:
+                buf.append(item)
+        else:
+            if has_cap and len(buf) >= cap:
+                if not _pop_oldest_event(buf, lambda e: e.get("event") == "chat"):
+                    buf.pop(0)
+            buf.append(item)
+
+    for entry in buf:
+        try:
+            queue.put_nowait(entry)
+        except asyncio.QueueFull:
+            break
 
 
 @dataclass
@@ -183,6 +282,21 @@ class _SseTicket:
     expires_at: float
 
 
+ChatKind = Literal["user", "system"]
+
+
+@dataclass(frozen=True)
+class ChatMessage:
+    seq: int
+    kind: ChatKind
+    text: str
+    created_at: str
+    sender_player_id: str | None = None
+    sender_seat: int | None = None
+    sender_name: str | None = None
+    sender_alive: bool | None = None
+
+
 @dataclass
 class RoomMember:
     player_id: str
@@ -193,6 +307,7 @@ class RoomMember:
     active_streams: int = 0
     disconnected_at: float | None = None
     last_seen_at: float = field(default_factory=time.monotonic)
+    chat_timestamps: deque[float] = field(default_factory=deque)
 
 
 @dataclass
@@ -248,6 +363,8 @@ class GameRoom:
         room_password: str | None = None,
         ai_pace_ms: int = 450,
         host_transfer_grace_sec: float = DEFAULT_HOST_TRANSFER_GRACE_SEC,
+        chat_rate_limit_max: int = CHAT_RATE_LIMIT_MAX_EVENTS,
+        chat_rate_limit_window_sec: float = CHAT_RATE_LIMIT_WINDOW_SEC,
     ) -> None:
         self.room_code = room_code
         self.agent_factory = agent_factory
@@ -257,6 +374,8 @@ class GameRoom:
         self.log_path = log_path
         self.ai_pace_ms = max(0, int(ai_pace_ms))
         self.host_transfer_grace_sec = max(0.0, float(host_transfer_grace_sec))
+        self.chat_rate_limit_max = max(1, int(chat_rate_limit_max))
+        self.chat_rate_limit_window_sec = max(0.01, float(chat_rate_limit_window_sec))
 
         self._lock = threading.RLock()
         self._idle_cond = threading.Condition(self._lock)
@@ -303,9 +422,11 @@ class GameRoom:
         self.last_log_error: str | None = None
         self.last_game_saved: bool = False
 
-        # SSE subscribers and single-use tickets
+        # SSE subscribers, single-use tickets, and in-memory room chat ring buffer
         self._subscribers: dict[str, list[_Subscriber]] = {}
         self._sse_tickets: dict[str, _SseTicket] = {}
+        self._chat_messages: deque[ChatMessage] = deque(maxlen=MAX_CHAT_HISTORY)
+        self._chat_seq: int = 0
 
     @property
     def has_password(self) -> bool:
@@ -390,6 +511,29 @@ class GameRoom:
         payload = {"event": event_name, "reason": reason, "room_code": self.room_code}
         return [(sub, payload) for sub in subs]
 
+    def _append_system_chat_locked(self, text: str) -> ChatMessage:
+        self._chat_seq += 1
+        msg = ChatMessage(
+            seq=self._chat_seq,
+            kind="system",
+            text=text,
+            created_at=datetime.now(timezone.utc).isoformat(),
+        )
+        self._chat_messages.append(msg)
+        return msg
+
+    def _collect_chat_broadcasts_locked(
+        self, msg: ChatMessage
+    ) -> list[tuple[_Subscriber, dict[str, Any]]]:
+        deliveries: list[tuple[_Subscriber, dict[str, Any]]] = []
+        payload = {"event": "chat", "data": asdict(msg)}
+        for pid, subs in list(self._subscribers.items()):
+            if pid not in self.members or not subs:
+                continue
+            for sub in subs:
+                deliveries.append((sub, payload))
+        return deliveries
+
     def _collect_broadcasts_locked(self) -> list[tuple[_Subscriber, dict[str, Any]]]:
         deliveries: list[tuple[_Subscriber, dict[str, Any]]] = []
         for pid, subs in list(self._subscribers.items()):
@@ -422,6 +566,7 @@ class GameRoom:
         self._turn_epoch += 1
         self._stop_event.set()
         self._sse_tickets.clear()
+        self._chat_messages.clear()
         terminations: list[tuple[_Subscriber, dict[str, Any]]] = []
         payload = {"event": "closed", "reason": reason, "room_code": self.room_code}
         for subs in self._subscribers.values():
@@ -460,6 +605,7 @@ class GameRoom:
             self.slots[0].occupant_id = player_id
             self.host_player_id = player_id
             self.last_activity_at = now
+            self._append_system_chat_locked(f"{clean_name} 创建了房间")
             view = self._build_player_view_locked(player_id)
             return player_id, raw_token, view
 
@@ -508,6 +654,7 @@ class GameRoom:
             slot.occupant_id = player_id
             if self.host_player_id is None:
                 self.host_player_id = player_id
+            self._append_system_chat_locked(f"{clean_name} 加入了房间（Seat {slot.seat}）")
             self.version += 1
             self.last_activity_at = now
             view = self._build_player_view_locked(player_id)
@@ -625,12 +772,14 @@ class GameRoom:
                 raise RoomValidationError("该座位当前没有真人玩家。")
             if occ_id == host.player_id:
                 raise RoomValidationError("房主不能踢出自己，如需离开请点击退出房间。")
+            kicked_name = self.members[occ_id].nickname
             self.slots[target_seat].occupant_id = None
             self.members.pop(occ_id, None)
             self._revoke_player_tickets_locked(occ_id)
             terminations = self._collect_player_termination_locked(
                 occ_id, "kicked", "你已被房主移出房间。"
             )
+            self._append_system_chat_locked(f"{kicked_name} 已被房主移出房间")
             self.version += 1
             self.last_activity_at = time.monotonic()
             view = self._build_player_view_locked(host.player_id)
@@ -653,12 +802,49 @@ class GameRoom:
                     "当前房主仍在线或尚未超过离线接任宽限期。", code="host_still_active"
                 )
             self.host_player_id = member.player_id
+            self._append_system_chat_locked(f"{member.nickname} 已接任房主")
             self.version += 1
             self.last_activity_at = now
             view = self._build_player_view_locked(member.player_id)
             deliveries = self._collect_broadcasts_locked()
         self._dispatch_deliveries(deliveries)
         return view
+
+    def send_chat(self, player_token: str | None, text: str) -> dict[str, Any]:
+        """Send a real-time human chat message without bumping room version or interrupting turns."""
+        with self._lock:
+            if self.closed:
+                raise RoomNotFoundError()
+            member = self._authenticate_member_locked(player_token)
+            clean_text = _normalize_chat_text(text)
+            now = time.monotonic()
+            cutoff = now - self.chat_rate_limit_window_sec
+            while member.chat_timestamps and member.chat_timestamps[0] <= cutoff:
+                member.chat_timestamps.popleft()
+            if len(member.chat_timestamps) >= self.chat_rate_limit_max:
+                raise RoomRateLimitError()
+            member.chat_timestamps.append(now)
+
+            self._chat_seq += 1
+            sender_alive = (
+                bool(self.engine.alive[member.seat]) if self.engine is not None else None
+            )
+            msg = ChatMessage(
+                seq=self._chat_seq,
+                kind="user",
+                text=clean_text,
+                created_at=datetime.now(timezone.utc).isoformat(),
+                sender_player_id=member.player_id,
+                sender_seat=member.seat,
+                sender_name=member.nickname,
+                sender_alive=sender_alive,
+            )
+            self._chat_messages.append(msg)
+            self.last_activity_at = now
+            deliveries = self._collect_chat_broadcasts_locked(msg)
+            msg_dict = asdict(msg)
+        self._dispatch_deliveries(deliveries)
+        return msg_dict
 
     # ---- Game Start, Human Actions, AI Stepping ----
 
@@ -764,6 +950,9 @@ class GameRoom:
             self.version += 1
             self._turn_started_monotonic = time.monotonic()
             self.last_activity_at = self._turn_started_monotonic
+            self._append_system_chat_locked(
+                "游戏开始！（座位已随机打乱）" if self.randomize_seats else "游戏开始！"
+            )
 
             ai_task = self._prepare_ai_step_locked()
             view = self._build_player_view_locked(host.player_id)
@@ -963,7 +1152,8 @@ class GameRoom:
             term_msg = "你已退出房间，座位已交由 AI 托管。" if is_self else "你的座位已由房主交由 AI 接管。"
             terminations = self._collect_player_termination_locked(occ_id, term_event, term_msg)
 
-            if self.host_player_id == occ_id:
+            was_host = self.host_player_id == occ_id
+            if was_host:
                 self._elect_next_host_locked()
 
             # Zero-human stop-bleeding: never run unwatched AI games burning paid tokens.
@@ -971,6 +1161,26 @@ class GameRoom:
                 terminations.extend(self._close_locked(reason="no_humans_remaining"))
                 room_closed = True
             else:
+                if seat_alive and is_self:
+                    self._append_system_chat_locked(
+                        f"{target_member.nickname}（Seat {target_seat}）离开了房间，已由 AI 接管"
+                    )
+                elif seat_alive:
+                    self._append_system_chat_locked(
+                        f"Seat {target_seat}（{target_member.nickname}）已由房主交由 AI 接管"
+                    )
+                elif is_self:
+                    self._append_system_chat_locked(
+                        f"{target_member.nickname}（Seat {target_seat}）离开了房间"
+                    )
+                else:
+                    self._append_system_chat_locked(
+                        f"Seat {target_seat}（{target_member.nickname}）已被房主移出对局"
+                    )
+                if was_host and self.host_player_id is not None and self.host_player_id in self.members:
+                    self._append_system_chat_locked(
+                        f"{self.members[self.host_player_id].nickname} 已成为新房主"
+                    )
                 # Only advance turn_epoch when taking over the currently acting seat;
                 # an unrelated seat or eliminated spectator leaving MUST NOT discard
                 # an in-flight AI decision on another seat!
@@ -1009,12 +1219,22 @@ class GameRoom:
                     terminations = self._collect_player_termination_locked(
                         member.player_id, "left", "你已离开房间。"
                     )
-                    if self.host_player_id == member.player_id:
+                    was_host = self.host_player_id == member.player_id
+                    if was_host:
                         self._elect_next_host_locked()
                     if not self.members:
                         terminations.extend(self._close_locked(reason="room_empty"))
                         closed = True
                     else:
+                        self._append_system_chat_locked(f"{member.nickname} 离开了房间")
+                        if (
+                            was_host
+                            and self.host_player_id is not None
+                            and self.host_player_id in self.members
+                        ):
+                            self._append_system_chat_locked(
+                                f"{self.members[self.host_player_id].nickname} 已成为新房主"
+                            )
                         self.version += 1
                         self.last_activity_at = time.monotonic()
                         deliveries = self._collect_broadcasts_locked()
@@ -1056,6 +1276,7 @@ class GameRoom:
             self._turn_epoch += 1
             self.version += 1
             self.last_activity_at = time.monotonic()
+            self._append_system_chat_locked("房主已返回大厅，准备开启下一局")
             view = self._build_player_view_locked(host.player_id)
             deliveries = self._collect_broadcasts_locked()
         self._dispatch_deliveries(deliveries)
@@ -1237,6 +1458,11 @@ class GameRoom:
             self.latest_replay = GameReplayBundle.from_engine(
                 self.engine, seat_agent_names=seat_agent_names
             )
+            if self.engine.winner_seat is not None:
+                winner_label = self._display_name_for_seat_locked(self.engine.winner_seat)
+                self._append_system_chat_locked(
+                    f"本局结束：Seat {self.engine.winner_seat}（{winner_label}）获胜！"
+                )
         self._persist_completed_game_locked()
 
     def _persist_completed_game_locked(self) -> None:
@@ -1420,6 +1646,7 @@ class GameRoom:
                 "alive": bool(self.engine.alive[me.seat]) if self.engine is not None else True,
                 "hand_count": len(self.engine.hands[me.seat]) if self.engine is not None else 0,
             },
+            "chat_messages": [asdict(m) for m in self._chat_messages],
             "game": None,
         }
 
@@ -1649,6 +1876,8 @@ class RoomManager:
         host_transfer_grace_sec: float = DEFAULT_HOST_TRANSFER_GRACE_SEC,
         empty_room_ttl_sec: float = DEFAULT_EMPTY_ROOM_TTL_SEC,
         idle_room_ttl_sec: float = DEFAULT_IDLE_ROOM_TTL_SEC,
+        chat_rate_limit_max: int = CHAT_RATE_LIMIT_MAX_EVENTS,
+        chat_rate_limit_window_sec: float = CHAT_RATE_LIMIT_WINDOW_SEC,
     ) -> None:
         self.agent_factory = agent_factory
         self.model_config = dict(model_config or {})
@@ -1659,6 +1888,8 @@ class RoomManager:
         self.host_transfer_grace_sec = float(host_transfer_grace_sec)
         self.empty_room_ttl_sec = float(empty_room_ttl_sec)
         self.idle_room_ttl_sec = float(idle_room_ttl_sec)
+        self.chat_rate_limit_max = max(1, int(chat_rate_limit_max))
+        self.chat_rate_limit_window_sec = max(0.01, float(chat_rate_limit_window_sec))
 
         self.allowed_ai_choices = resolve_available_ai_choices(self.model_config)
         self.default_ai_seats = resolve_default_ai_seats(self.model_config)
@@ -1700,6 +1931,12 @@ class RoomManager:
                 {"id": "rule", "label": "纯规则离线桌"},
             ],
             "method_version": self.model_config.get("method_version") or "rule_only",
+            "chat": {
+                "max_message_len": MAX_CHAT_MESSAGE_LEN,
+                "max_history": MAX_CHAT_HISTORY,
+                "rate_limit_max_events": self.chat_rate_limit_max,
+                "rate_limit_window_sec": self.chat_rate_limit_window_sec,
+            },
         }
 
     def create_room(
@@ -1732,6 +1969,8 @@ class RoomManager:
                 room_password=clean_pw,
                 ai_pace_ms=self.ai_pace_ms,
                 host_transfer_grace_sec=self.host_transfer_grace_sec,
+                chat_rate_limit_max=self.chat_rate_limit_max,
+                chat_rate_limit_window_sec=self.chat_rate_limit_window_sec,
             )
             # Seat initial host on the private unshared room BEFORE publishing to self._rooms
             # so janitor/begin_shutdown can never observe an empty newborn room.

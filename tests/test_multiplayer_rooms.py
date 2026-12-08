@@ -27,11 +27,19 @@ from liars_agent.ui.common import (
     validate_multiplayer_log_path,
 )
 from liars_agent.ui.rooms import (
+    CHAT_RATE_LIMIT_MAX_EVENTS,
+    CHAT_RATE_LIMIT_WINDOW_SEC,
+    MAX_CHAT_HISTORY,
+    MAX_CHAT_MESSAGE_LEN,
+    MAX_SSE_QUEUE_SIZE,
     RoomAuthError,
     RoomConflictError,
     RoomForbiddenError,
     RoomManager,
+    RoomNotFoundError,
+    RoomRateLimitError,
     RoomValidationError,
+    _enqueue_latest,
 )
 
 
@@ -909,6 +917,458 @@ class MultiplayerRoomsTests(unittest.TestCase):
             self.assertEqual(rec_finished["state"]["status"], "finished")
         finally:
             mgr.shutdown()
+
+    def test_chat_lifecycle_version_isolation_ring_buffer_and_no_persistence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log_file = Path(tmp) / "chat_games.jsonl"
+            mgr = RoomManager(
+                log_path=log_file,
+                ai_pace_ms=0,
+                chat_rate_limit_max=500,
+                chat_rate_limit_window_sec=1.0,
+            )
+            try:
+                # 1. Create, join, reconnect (no duplicate join notice), kick, leave, lobby chat.
+                c = mgr.create_room("Alice", auth_user="secret_auth_u1")
+                code = c["room_code"]
+                room = mgr.get_room(code)
+                self.assertEqual(
+                    [m["text"] for m in c["state"]["chat_messages"]],
+                    ["Alice 创建了房间"],
+                )
+                self.assertEqual(c["state"]["chat_messages"][0]["kind"], "system")
+
+                b = mgr.join_room(code, nickname="Bob", auth_user="secret_auth_u2")
+                c2 = mgr.join_room(code, nickname="Carol", auth_user="secret_auth_u3")
+                d = mgr.join_room(code, nickname="Dave", auth_user="secret_auth_u4")
+
+                # Reconnect MUST NOT emit a duplicate join system message.
+                msg_count_before_reconn = len(room.get_player_view(c["player_token"])["chat_messages"])
+                reconn = mgr.join_room(code, reconnect_token=b["player_token"])
+                self.assertTrue(reconn["reconnected"])
+                self.assertEqual(len(reconn["state"]["chat_messages"]), msg_count_before_reconn)
+
+                # Kick Dave -> system notice emitted & Dave cannot chat anymore.
+                room.kick_seat(c["player_token"], d["state"]["me"]["seat"])
+                with self.assertRaises(RoomAuthError):
+                    room.send_chat(d["player_token"], "kicked user")
+
+                # Carol leaves in lobby -> system notice emitted.
+                self.assertFalse(mgr.leave_room(code, c2["player_token"]))
+
+                # Lobby chat does NOT bump room.version.
+                ver_before_lobby_chat = room.get_player_view(c["player_token"])["version"]
+                lobby_msg = room.send_chat(c["player_token"], "大家好，准备开局！")
+                self.assertEqual(lobby_msg["kind"], "user")
+                self.assertEqual(lobby_msg["sender_name"], "Alice")
+                self.assertEqual(lobby_msg["sender_seat"], 0)
+                self.assertIsNone(lobby_msg["sender_alive"])
+                self.assertEqual(
+                    room.get_player_view(c["player_token"])["version"],
+                    ver_before_lobby_chat,
+                )
+
+                # 2. Deterministic seed search on an isolated no-log manager:
+                # find a seed where Guest H1 dies while Host H0 lives.
+                mgr_elim = RoomManager(log_path=None, ai_pace_ms=0)
+                try:
+                    found_elim_seed = None
+                    for seed in range(1, 40):
+                        r_tmp = mgr_elim.create_room("H0")
+                        tmp_code = r_tmp["room_code"]
+                        r_guest = mgr_elim.join_room(tmp_code, nickname="H1")
+                        tmp_room = mgr_elim.get_room(tmp_code)
+                        tmp_room.start_game(r_tmp["player_token"], game_seed=seed)
+
+                        # Verify chat mid-game NEVER bumps version and NEVER breaks submit_action(expected_version).
+                        self.assertTrue(mgr_elim.wait_for_ai_idle(tmp_code, timeout=5.0))
+                        v_check = tmp_room.get_player_view(r_tmp["player_token"])
+                        turn0 = v_check["game"]["current_turn_seat"]
+                        act_tok0 = r_tmp["player_token"] if turn0 == 0 else r_guest["player_token"]
+                        v_act0 = tmp_room.get_player_view(act_tok0)
+                        ver_before_act = v_act0["version"]
+                        tmp_room.send_chat(r_tmp["player_token"], "心理战开始")
+                        tmp_room.send_chat(r_guest["player_token"], "我不信")
+                        self.assertEqual(tmp_room.get_player_view(act_tok0)["version"], ver_before_act)
+                        tmp_room.submit_action(
+                            act_tok0,
+                            v_act0["game"]["legal_actions"][0]["action_id"],
+                            expected_version=ver_before_act,
+                        )
+
+                        reached_h1_dead = False
+                        for _ in range(400):
+                            self.assertTrue(mgr_elim.wait_for_ai_idle(tmp_code, timeout=5.0))
+                            vh = tmp_room.get_player_view(r_tmp["player_token"])
+                            if vh["status"] == "finished":
+                                break
+                            if tmp_room.engine.alive[0] and not tmp_room.engine.alive[1]:
+                                reached_h1_dead = True
+                                break
+                            turn = vh["game"]["current_turn_seat"]
+                            tok = r_tmp["player_token"] if turn == 0 else r_guest["player_token"]
+                            va = tmp_room.get_player_view(tok)
+                            tmp_room.submit_action(tok, va["game"]["legal_actions"][0]["action_id"])
+
+                        if reached_h1_dead:
+                            # Eliminated spectator can still chat with sender_alive == False; alive player has True.
+                            spec_msg = tmp_room.send_chat(r_guest["player_token"], "我被淘汰了，继续观战")
+                            self.assertIs(spec_msg["sender_alive"], False)
+                            alive_msg = tmp_room.send_chat(r_tmp["player_token"], "稳住")
+                            self.assertIs(alive_msg["sender_alive"], True)
+
+                            # Eliminated self-leave notice MUST NOT claim AI takeover.
+                            self.assertFalse(mgr_elim.leave_room(tmp_code, r_guest["player_token"]))
+                            vh_after_elim_leave = tmp_room.get_player_view(r_tmp["player_token"])
+                            self.assertEqual(
+                                vh_after_elim_leave["chat_messages"][-1]["text"],
+                                "H1（Seat 1）离开了房间",
+                            )
+                            found_elim_seed = seed
+                            tmp_room.close()
+                            mgr_elim.remove_if_closed(tmp_code)
+                            break
+                        tmp_room.close()
+                        mgr_elim.remove_if_closed(tmp_code)
+                    self.assertIsNotNone(
+                        found_elim_seed,
+                        "Deterministic seed search must reach Host-alive / Guest-eliminated state",
+                    )
+
+                    # Replay exact winning seed to also verify host removing an eliminated seat (not seat_alive, not is_self).
+                    r_tmp2 = mgr_elim.create_room("H0")
+                    tmp2_code = r_tmp2["room_code"]
+                    r_guest2 = mgr_elim.join_room(tmp2_code, nickname="H1")
+                    tmp2_room = mgr_elim.get_room(tmp2_code)
+                    tmp2_room.start_game(r_tmp2["player_token"], game_seed=found_elim_seed)
+                    reached_h1_dead_2 = False
+                    for _ in range(400):
+                        self.assertTrue(mgr_elim.wait_for_ai_idle(tmp2_code, timeout=5.0))
+                        vh2 = tmp2_room.get_player_view(r_tmp2["player_token"])
+                        if vh2["status"] == "finished":
+                            break
+                        if tmp2_room.engine.alive[0] and not tmp2_room.engine.alive[1]:
+                            reached_h1_dead_2 = True
+                            break
+                        turn = vh2["game"]["current_turn_seat"]
+                        tok = r_tmp2["player_token"] if turn == 0 else r_guest2["player_token"]
+                        va = tmp2_room.get_player_view(tok)
+                        tmp2_room.submit_action(tok, va["game"]["legal_actions"][0]["action_id"])
+                    self.assertTrue(reached_h1_dead_2)
+                    v_elim_rm, closed_elim_rm = mgr_elim.takeover_seat(tmp2_code, r_tmp2["player_token"], 1)
+                    self.assertFalse(closed_elim_rm)
+                    self.assertIsNotNone(v_elim_rm)
+                    self.assertEqual(
+                        v_elim_rm["chat_messages"][-1]["text"],
+                        "Seat 1（H1）已被房主移出对局",
+                    )
+                    tmp2_room.close()
+                    mgr_elim.remove_if_closed(tmp2_code)
+                finally:
+                    mgr_elim.shutdown()
+
+                # 3. Play main room (Alice + Bob) to completion, verify finish notice, finished chat, ring buffer & rematch.
+                room.start_game(c["player_token"], game_seed=2026)
+                tokens = {c["player_id"]: c["player_token"], b["player_id"]: b["player_token"]}
+                final_view = _play_room_to_completion(mgr, code, tokens)
+                self.assertEqual(final_view["status"], "finished")
+                sys_texts = [m["text"] for m in final_view["chat_messages"] if m["kind"] == "system"]
+                self.assertIn("Alice 创建了房间", sys_texts)
+                self.assertIn("Bob 加入了房间（Seat 1）", sys_texts)
+                self.assertIn("Dave 已被房主移出房间", sys_texts)
+                self.assertIn("Carol 离开了房间", sys_texts)
+                self.assertIn("游戏开始！", sys_texts)
+                self.assertTrue(any(t.startswith("本局结束：Seat ") and t.endswith("获胜！") for t in sys_texts))
+
+                # Finished-state chat keeps room.version unchanged.
+                ver_finished = room.get_player_view(c["player_token"])["version"]
+                room.send_chat(b["player_token"], "GG，再来一局！")
+                self.assertEqual(room.get_player_view(c["player_token"])["version"], ver_finished)
+
+                # Ring buffer cap at MAX_CHAT_HISTORY (100) with strictly monotonic seq.
+                for idx in range(MAX_CHAT_HISTORY + 25):
+                    room.send_chat(c["player_token"], f"msg-{idx}")
+                view_capped = room.get_player_view(b["player_token"])
+                msgs_capped = view_capped["chat_messages"]
+                self.assertEqual(len(msgs_capped), MAX_CHAT_HISTORY)
+                seqs = [m["seq"] for m in msgs_capped]
+                self.assertEqual(seqs, list(range(seqs[0], seqs[0] + MAX_CHAT_HISTORY)))
+                self.assertEqual(msgs_capped[-1]["text"], f"msg-{MAX_CHAT_HISTORY + 24}")
+
+                # Strict information isolation check on chat_messages payload.
+                chat_blob = json.dumps(msgs_capped, ensure_ascii=False)
+                for forbidden in (
+                    "token_hash",
+                    c["player_token"],
+                    b["player_token"],
+                    "secret_auth_u1",
+                    "secret_auth_u2",
+                    "fatal_chamber",
+                    "game_seed",
+                    "v6_initial_persona",
+                ):
+                    self.assertNotIn(forbidden, chat_blob)
+
+                # Rematch preserves chat history and appends lobby-return notice.
+                rem_view = room.rematch(c["player_token"])
+                self.assertEqual(len(rem_view["chat_messages"]), MAX_CHAT_HISTORY)
+                self.assertEqual(rem_view["chat_messages"][-1]["kind"], "system")
+                self.assertEqual(rem_view["chat_messages"][-1]["text"], "房主已返回大厅，准备开启下一局")
+                self.assertEqual(rem_view["chat_messages"][-2]["text"], f"msg-{MAX_CHAT_HISTORY + 24}")
+
+                # Closing room clears in-memory chat buffer.
+                room.close()
+                self.assertEqual(len(room._chat_messages), 0)
+            finally:
+                mgr.shutdown()
+
+            # Verify JSONL persistence does NOT contain chat messages and keeps v1 schema & determinism.
+            recs = [json.loads(line) for line in log_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+            self.assertEqual(len(recs), 1)
+            rec = recs[0]
+            self.assertEqual(rec["schema_version"], "multiplayer_ui_game_v1")
+            self.assertNotIn("chat_messages", rec)
+            self.assertNotIn("chat", rec)
+            self.assertTrue(verify_replay_determinism(rec["replay"], raise_on_error=True))
+
+        # 4. Deterministic paused_ai chat + host migration notices (leave, claim_host, takeover_seat).
+        def flaky_factory(spec: str, seed: int) -> BaseAgent:
+            if spec == "honest_conservative":
+                return _FailOnceAgent(seed)
+            return build_agent_by_spec(spec, seed)
+
+        mgr2 = RoomManager(
+            agent_factory=flaky_factory,
+            log_path=None,
+            ai_pace_ms=0,
+            host_transfer_grace_sec=0.02,
+        )
+        try:
+            # paused_ai chat
+            rp = mgr2.create_room("HostPause")
+            p_room = mgr2.get_room(rp["room_code"])
+            p_room.update_config(
+                rp["player_token"],
+                seat_ai_specs={1: "honest_conservative", 2: "card_counter", 3: "card_counter"},
+            )
+            p_room.start_game(rp["player_token"], game_seed=2)
+            self.assertTrue(mgr2.wait_for_ai_idle(rp["room_code"], timeout=5.0))
+            vp = p_room.get_player_view(rp["player_token"])
+            if vp["status"] == "playing" and vp["game"]["is_my_turn"]:
+                p_room.submit_action(rp["player_token"], vp["game"]["legal_actions"][0]["action_id"])
+                self.assertTrue(mgr2.wait_for_ai_idle(rp["room_code"], timeout=5.0))
+            vp = p_room.get_player_view(rp["player_token"])
+            self.assertEqual(vp["status"], "paused_ai")
+            ver_paused = vp["version"]
+            paused_msg = p_room.send_chat(rp["player_token"], "AI 暂停中也能聊天")
+            self.assertEqual(paused_msg["text"], "AI 暂停中也能聊天")
+            self.assertEqual(p_room.get_player_view(rp["player_token"])["version"], ver_paused)
+            p_room.close()
+            mgr2.remove_if_closed(rp["room_code"])
+
+            # Lobby host leave migration -> claim_host -> mid-game host takeover & self leave migration.
+            rh = mgr2.create_room("H0")
+            h_code = rh["room_code"]
+            g1 = mgr2.join_room(h_code, nickname="H1")
+            g2 = mgr2.join_room(h_code, nickname="H2")
+            g3 = mgr2.join_room(h_code, nickname="H3")
+            h_room = mgr2.get_room(h_code)
+
+            # Host H0 leaves in lobby -> H1 automatically becomes host.
+            self.assertFalse(mgr2.leave_room(h_code, rh["player_token"]))
+            v_g1 = h_room.get_player_view(g1["player_token"])
+            self.assertTrue(v_g1["me"]["is_host"])
+            sys_after_leave = [m["text"] for m in v_g1["chat_messages"] if m["kind"] == "system"]
+            self.assertIn("H0 离开了房间", sys_after_leave)
+            self.assertIn("H1 已成为新房主", sys_after_leave)
+
+            # H2 claims host after grace period -> system notice emitted.
+            time.sleep(0.05)
+            v_claim = h_room.claim_host(g2["player_token"])
+            self.assertTrue(v_claim["me"]["is_host"])
+            self.assertEqual(v_claim["chat_messages"][-1]["text"], "H2 已接任房主")
+
+            # Start game with randomize_seats=True -> verify randomized-start notice,
+            # host AI takeover on H3, and mid-game host voluntary leave migration to H1.
+            h_room.update_config(
+                g2["player_token"],
+                seat_ai_specs={0: "card_counter", 1: "card_counter", 2: "card_counter", 3: "card_counter"},
+                takeover_ai_spec="card_counter",
+                randomize_seats=True,
+            )
+            v_start_rand = h_room.start_game(g2["player_token"], game_seed=55)
+            self.assertEqual(v_start_rand["chat_messages"][-1]["text"], "游戏开始！（座位已随机打乱）")
+            self.assertTrue(mgr2.wait_for_ai_idle(h_code, timeout=5.0))
+            h3_seat = h_room.get_player_view(g3["player_token"])["me"]["seat"]
+            v_tk, closed_tk = mgr2.takeover_seat(h_code, g2["player_token"], h3_seat)
+            self.assertFalse(closed_tk)
+            self.assertIsNotNone(v_tk)
+            self.assertEqual(
+                v_tk["chat_messages"][-1]["text"],
+                f"Seat {h3_seat}（H3）已由房主交由 AI 接管",
+            )
+
+            self.assertTrue(mgr2.wait_for_ai_idle(h_code, timeout=5.0))
+            h2_seat = h_room.get_player_view(g2["player_token"])["me"]["seat"]
+            self.assertFalse(mgr2.leave_room(h_code, g2["player_token"]))
+            v_g1_mid = h_room.get_player_view(g1["player_token"])
+            sys_mid = [m["text"] for m in v_g1_mid["chat_messages"] if m["kind"] == "system"]
+            self.assertEqual(
+                sys_mid[-2:],
+                [f"H2（Seat {h2_seat}）离开了房间，已由 AI 接管", "H1 已成为新房主"],
+            )
+        finally:
+            mgr2.shutdown()
+
+    def test_chat_validation_auth_and_per_player_rate_limit(self):
+        mgr = RoomManager(
+            log_path=None,
+            ai_pace_ms=0,
+            chat_rate_limit_max=3,
+            chat_rate_limit_window_sec=0.15,
+        )
+        try:
+            opts = mgr.options_payload()
+            self.assertEqual(
+                opts["chat"],
+                {
+                    "max_message_len": MAX_CHAT_MESSAGE_LEN,
+                    "max_history": MAX_CHAT_HISTORY,
+                    "rate_limit_max_events": 3,
+                    "rate_limit_window_sec": 0.15,
+                },
+            )
+            c = mgr.create_room("Alice")
+            code = c["room_code"]
+            b = mgr.join_room(code, nickname="Bob")
+            room = mgr.get_room(code)
+
+            # Invalid token rejected with 401.
+            with self.assertRaises(RoomAuthError):
+                room.send_chat("bad-token", "hello")
+
+            # Validation failures (400) MUST NOT consume rate-limit quota.
+            for bad_input, expected_code in (
+                (None, "empty_chat_message"),
+                (123, "empty_chat_message"),
+                ("", "empty_chat_message"),
+                ("   \r\n\t\x00\u202e\u2066  ", "empty_chat_message"),
+                ("a" * (MAX_CHAT_MESSAGE_LEN + 1), "chat_too_long"),
+            ):
+                with self.assertRaises(RoomValidationError) as ctx:
+                    room.send_chat(c["player_token"], bad_input)  # type: ignore[arg-type]
+                self.assertEqual(ctx.exception.code, expected_code)
+
+            # Normalization: whitespace/line separators collapse, BiDi/controls stripped, ZWJ Emoji preserved.
+            m1 = room.send_chat(c["player_token"], "  你好\r\n\t\u2028世界\u202e\x07 👨‍👩‍👧‍👦 🃏  ")
+            self.assertEqual(m1["text"], "你好 世界 👨‍👩‍👧‍👦 🃏")
+
+            # Exact boundary MAX_CHAT_MESSAGE_LEN accepted.
+            exact = "字" * MAX_CHAT_MESSAGE_LEN
+            m2 = room.send_chat(c["player_token"], exact)
+            self.assertEqual(len(m2["text"]), MAX_CHAT_MESSAGE_LEN)
+
+            # 3rd message succeeds (confirming earlier 400s did not consume quota).
+            m3 = room.send_chat(c["player_token"], "第三条")
+            self.assertEqual(m3["text"], "第三条")
+
+            # 4th message within window raises 429 RoomRateLimitError.
+            with self.assertRaises(RoomRateLimitError) as ctx_rl:
+                room.send_chat(c["player_token"], "第四条应限流")
+            self.assertEqual(ctx_rl.exception.status_code, 429)
+            self.assertEqual(ctx_rl.exception.code, "chat_rate_limited")
+
+            # Per-player isolation: Bob in the same room can still send all 3 messages immediately.
+            for idx in range(3):
+                mb = room.send_chat(b["player_token"], f"bob-{idx}")
+                self.assertEqual(mb["sender_name"], "Bob")
+
+            # Window expiration restores Alice's quota.
+            time.sleep(0.18)
+            m4 = room.send_chat(c["player_token"], "恢复发言")
+            self.assertEqual(m4["text"], "恢复发言")
+
+            # Closed room raises 404.
+            room.close()
+            with self.assertRaises(RoomNotFoundError):
+                room.send_chat(c["player_token"], "after close")
+        finally:
+            mgr.shutdown()
+
+    def test_sse_queue_chat_burst_never_evicts_state_or_termination(self):
+        def _drain(q: asyncio.Queue) -> list:
+            items = []
+            while not q.empty():
+                items.append(q.get_nowait())
+            return items
+
+        # 1. Standard queue: burst of chats NEVER evicts a pending state snapshot.
+        q1: asyncio.Queue = asyncio.Queue(maxsize=MAX_SSE_QUEUE_SIZE)
+        _enqueue_latest(q1, {"event": "state", "data": {"version": 1}})
+        for i in range(MAX_SSE_QUEUE_SIZE * 2):
+            _enqueue_latest(q1, {"event": "chat", "data": {"seq": i + 1}})
+        items1 = _drain(q1)
+        self.assertEqual(len(items1), MAX_SSE_QUEUE_SIZE)
+        states1 = [x for x in items1 if x is not None and x.get("event") == "state"]
+        chats1 = [x for x in items1 if x is not None and x.get("event") == "chat"]
+        self.assertEqual(len(states1), 1)
+        self.assertEqual(states1[0]["data"]["version"], 1)
+        self.assertEqual(len(chats1), MAX_SSE_QUEUE_SIZE - 1)
+        self.assertEqual(chats1[-1]["data"]["seq"], MAX_SSE_QUEUE_SIZE * 2)
+
+        # 2. Newer state coalesces older state, and state arriving on chat-full queue evicts oldest chat.
+        q2: asyncio.Queue = asyncio.Queue(maxsize=4)
+        _enqueue_latest(q2, {"event": "state", "data": {"version": 1}})
+        _enqueue_latest(q2, {"event": "chat", "data": {"seq": 1}})
+        _enqueue_latest(q2, {"event": "chat", "data": {"seq": 2}})
+        _enqueue_latest(q2, {"event": "chat", "data": {"seq": 3}})
+        _enqueue_latest(q2, {"event": "state", "data": {"version": 2}})
+        items2 = _drain(q2)
+        states2 = [x for x in items2 if x is not None and x.get("event") == "state"]
+        self.assertEqual(len(states2), 1)
+        self.assertEqual(states2[0]["data"]["version"], 2)
+
+        q2_full: asyncio.Queue = asyncio.Queue(maxsize=4)
+        for seq in (1, 2, 3, 4):
+            _enqueue_latest(q2_full, {"event": "chat", "data": {"seq": seq}})
+        _enqueue_latest(q2_full, {"event": "state", "data": {"version": 3}})
+        items2_full = _drain(q2_full)
+        self.assertEqual(
+            items2_full,
+            [
+                {"event": "chat", "data": {"seq": 2}},
+                {"event": "chat", "data": {"seq": 3}},
+                {"event": "chat", "data": {"seq": 4}},
+                {"event": "state", "data": {"version": 3}},
+            ],
+        )
+
+        # 3. Termination event blocks subsequent state/chat, and None sentinel blocks everything after it.
+        q3: asyncio.Queue = asyncio.Queue(maxsize=4)
+        _enqueue_latest(q3, {"event": "state", "data": {"version": 1}})
+        _enqueue_latest(q3, {"event": "closed", "reason": "room_closed"})
+        _enqueue_latest(q3, {"event": "chat", "data": {"seq": 99}})
+        _enqueue_latest(q3, {"event": "state", "data": {"version": 2}})
+        _enqueue_latest(q3, None)
+        _enqueue_latest(q3, {"event": "chat", "data": {"seq": 100}})
+        _enqueue_latest(q3, {"event": "closed", "reason": "dup"})
+        items3 = _drain(q3)
+        self.assertEqual(items3, [{"event": "closed", "reason": "room_closed"}, None])
+
+        # 4. Small queue boundaries: maxsize=1 and maxsize=2 preserve None sentinel cleanly.
+        q_small1: asyncio.Queue = asyncio.Queue(maxsize=1)
+        _enqueue_latest(q_small1, {"event": "state", "data": {"version": 1}})
+        _enqueue_latest(q_small1, {"event": "chat", "data": {"seq": 1}})
+        self.assertEqual(_drain(q_small1), [{"event": "state", "data": {"version": 1}}])
+        _enqueue_latest(q_small1, {"event": "closed", "reason": "bye"})
+        _enqueue_latest(q_small1, None)
+        self.assertEqual(_drain(q_small1), [None])
+
+        q_small2: asyncio.Queue = asyncio.Queue(maxsize=2)
+        _enqueue_latest(q_small2, {"event": "kicked", "reason": "k"})
+        _enqueue_latest(q_small2, {"event": "closed", "reason": "c"})
+        _enqueue_latest(q_small2, None)
+        self.assertEqual(_drain(q_small2), [{"event": "closed", "reason": "c"}, None])
 
 
 if __name__ == "__main__":

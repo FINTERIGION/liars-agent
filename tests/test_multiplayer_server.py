@@ -18,6 +18,12 @@ from starlette.testclient import TestClient
 
 from liars_agent.contracts import current_contract
 from liars_agent.engine.replay import verify_replay_determinism
+from liars_agent.ui.rooms import (
+    CHAT_RATE_LIMIT_MAX_EVENTS,
+    CHAT_RATE_LIMIT_WINDOW_SEC,
+    MAX_CHAT_HISTORY,
+    MAX_CHAT_MESSAGE_LEN,
+)
 from liars_agent.ui.server import (
     AUTH_COOKIE_NAME,
     _resolve_session_secret,
@@ -430,6 +436,241 @@ class MultiplayerServerTests(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, msg=f"stderr:\n{proc.stderr}")
             self.assertNotIn("_DeadlockError", proc.stderr)
+
+    def test_chat_http_sse_realtime_broadcast_auth_csrf_and_options_ssot(self):
+        app = create_multiplayer_app(
+            model_config=None,
+            log_path=None,
+            auth=[("u1", "p1"), ("u2", "p2")],
+            ai_pace_ms=0,
+            chat_rate_limit_max=3,
+            chat_rate_limit_window_sec=60.0,
+            sse_keepalive_sec=0.5,
+        )
+        hdr1 = {"Authorization": _basic_header("u1", "p1")}
+        hdr2 = {"Authorization": _basic_header("u2", "p2")}
+
+        with TestClient(app) as client:
+            # 1. Verify /api/options SSOT chat contract.
+            opts_resp = client.get("/api/options", headers=hdr1)
+            self.assertEqual(opts_resp.status_code, 200)
+            self.assertEqual(
+                opts_resp.json()["chat"],
+                {
+                    "max_message_len": MAX_CHAT_MESSAGE_LEN,
+                    "max_history": MAX_CHAT_HISTORY,
+                    "rate_limit_max_events": 3,
+                    "rate_limit_window_sec": 60.0,
+                },
+            )
+
+            # Default app exposes default SSOT constants.
+            default_app = create_multiplayer_app(model_config=None, log_path=None, auth=None, ai_pace_ms=0)
+            with TestClient(default_app) as default_client:
+                def_chat = default_client.get("/api/options").json()["chat"]
+                self.assertEqual(
+                    def_chat,
+                    {
+                        "max_message_len": MAX_CHAT_MESSAGE_LEN,
+                        "max_history": MAX_CHAT_HISTORY,
+                        "rate_limit_max_events": CHAT_RATE_LIMIT_MAX_EVENTS,
+                        "rate_limit_window_sec": CHAT_RATE_LIMIT_WINDOW_SEC,
+                    },
+                )
+
+            # 2. Create room + join Bob.
+            c = client.post("/api/rooms", json={"nickname": "Alice"}, headers=hdr1).json()
+            code = c["room_code"]
+            tok_a = c["player_token"]
+            j = client.post(f"/api/rooms/{code}/join", json={"nickname": "Bob"}, headers=hdr2).json()
+            tok_b = j["player_token"]
+
+            # 3. Security & schema validation checks on POST /api/rooms/{code}/chat.
+            self.assertEqual(
+                client.post(f"/api/rooms/{code}/chat", json={"text": "unauth"}).status_code,
+                401,
+            )
+            self.assertEqual(
+                client.post(
+                    f"/api/rooms/{code}/chat",
+                    json={"text": "bad-token"},
+                    headers={**hdr1, "X-Player-Token": "wrong"},
+                ).status_code,
+                401,
+            )
+            self.assertEqual(
+                client.post(
+                    f"/api/rooms/{code}/chat",
+                    json={"text": "csrf"},
+                    headers={**hdr1, "X-Player-Token": tok_a, "Origin": "https://evil.example.com"},
+                ).status_code,
+                403,
+            )
+            self.assertEqual(
+                client.post(
+                    f"/api/rooms/{code}/chat",
+                    content="text=hello",
+                    headers={**hdr1, "X-Player-Token": tok_a, "Content-Type": "text/plain"},
+                ).status_code,
+                415,
+            )
+            r_empty = client.post(
+                f"/api/rooms/{code}/chat",
+                json={"text": "   \n\t "},
+                headers={**hdr1, "X-Player-Token": tok_a},
+            )
+            self.assertEqual(r_empty.status_code, 400)
+            self.assertEqual(r_empty.json()["code"], "empty_chat_message")
+
+            r_long = client.post(
+                f"/api/rooms/{code}/chat",
+                json={"text": "x" * (MAX_CHAT_MESSAGE_LEN + 1)},
+                headers={**hdr1, "X-Player-Token": tok_a},
+            )
+            self.assertEqual(r_long.status_code, 400)
+            self.assertEqual(r_long.json()["code"], "chat_too_long")
+
+            r_huge = client.post(
+                f"/api/rooms/{code}/chat",
+                json={"text": "x" * (MAX_CHAT_MESSAGE_LEN * 4 + 1)},
+                headers={**hdr1, "X-Player-Token": tok_a},
+            )
+            self.assertEqual(r_huge.status_code, 422)
+
+            r_bad_type = client.post(
+                f"/api/rooms/{code}/chat",
+                json={"text": 12345},
+                headers={**hdr1, "X-Player-Token": tok_a},
+            )
+            self.assertEqual(r_bad_type.status_code, 422)
+
+            # 4. Real-time SSE broadcast: Bob listens on SSE while Alice sends chat.
+            t_b = client.post(
+                f"/api/rooms/{code}/sse-ticket",
+                json={},
+                headers={**hdr2, "X-Player-Token": tok_b},
+            ).json()["ticket"]
+
+            post_result: dict = {}
+            ready_to_send = threading.Event()
+            send_done = threading.Event()
+
+            def _alice_send() -> None:
+                if not ready_to_send.wait(timeout=5.0):
+                    return
+                try:
+                    resp = client.post(
+                        f"/api/rooms/{code}/chat",
+                        json={"text": "你好 🃏"},
+                        headers={**hdr1, "X-Player-Token": tok_a},
+                    )
+                    post_result["status"] = resp.status_code
+                    post_result["body"] = resp.json()
+                finally:
+                    send_done.set()
+
+            sender_thread = threading.Thread(target=_alice_send, daemon=True)
+            sender_thread.start()
+            try:
+                with client.stream(
+                    "GET", f"/api/rooms/{code}/events?ticket={t_b}", headers=hdr2
+                ) as s_b:
+                    self.assertEqual(s_b.status_code, 200)
+                    lines_iter = s_b.iter_lines()
+                    ev0, view0 = _read_first_sse_event_from_iter(lines_iter)
+                    self.assertEqual(ev0, "state")
+                    ver_before = view0["version"]
+
+                    # Bob transitioned offline -> online during subscribe_sse(), which queues one
+                    # same-version online-status state broadcast; consume it before triggering chat.
+                    ev_online, view_online = _read_first_sse_event_from_iter(lines_iter)
+                    self.assertEqual(ev_online, "state")
+                    self.assertEqual(view_online["version"], ver_before)
+
+                    # Trigger Alice's chat message now that Bob is subscribed and drained.
+                    ready_to_send.set()
+                    ev1, chat_payload = _read_first_sse_event_from_iter(lines_iter)
+                    self.assertEqual(ev1, "chat")
+                    self.assertEqual(chat_payload["kind"], "user")
+                    self.assertEqual(chat_payload["text"], "你好 🃏")
+                    self.assertEqual(chat_payload["sender_name"], "Alice")
+                    self.assertEqual(chat_payload["sender_seat"], 0)
+            finally:
+                ready_to_send.set()
+                sender_thread.join(timeout=5.0)
+
+            self.assertTrue(send_done.is_set())
+            self.assertEqual(post_result["status"], 200)
+            self.assertEqual(post_result["body"]["message"]["seq"], chat_payload["seq"])
+
+            # Room version MUST NOT have changed and GET /state contains the chat message.
+            st_after = client.get(
+                f"/api/rooms/{code}/state",
+                headers={**hdr2, "X-Player-Token": tok_b},
+            ).json()
+            self.assertEqual(st_after["version"], ver_before)
+            self.assertEqual(st_after["chat_messages"][-1]["text"], "你好 🃏")
+
+            # 5. Per-player HTTP 429 rate limit (Alice already sent 1; 2 more ok, 4th -> 429; Bob unaffected).
+            self.assertEqual(
+                client.post(
+                    f"/api/rooms/{code}/chat",
+                    json={"text": "second"},
+                    headers={**hdr1, "X-Player-Token": tok_a},
+                ).status_code,
+                200,
+            )
+            self.assertEqual(
+                client.post(
+                    f"/api/rooms/{code}/chat",
+                    json={"text": "third"},
+                    headers={**hdr1, "X-Player-Token": tok_a},
+                ).status_code,
+                200,
+            )
+            r_429 = client.post(
+                f"/api/rooms/{code}/chat",
+                json={"text": "fourth"},
+                headers={**hdr1, "X-Player-Token": tok_a},
+            )
+            self.assertEqual(r_429.status_code, 429)
+            self.assertEqual(r_429.json()["code"], "chat_rate_limited")
+
+            self.assertEqual(
+                client.post(
+                    f"/api/rooms/{code}/chat",
+                    json={"text": "bob ok"},
+                    headers={**hdr2, "X-Player-Token": tok_b},
+                ).status_code,
+                200,
+            )
+
+            # 6. Frontend HTML/CSS/JS asset availability & strict CSP/XSS guardrails.
+            html_resp = client.get("/")
+            self.assertEqual(html_resp.status_code, 200)
+            html = html_resp.text
+            for marker in (
+                'id="chat-widget"',
+                'id="chat-fab"',
+                'id="chat-panel"',
+                'id="chat-form"',
+                '/static/styles.css?v=2',
+                '/static/app.js?v=2',
+            ):
+                self.assertIn(marker, html)
+            self.assertNotIn("onclick=", html.lower())
+            self.assertNotIn("style=", html.lower())
+            self.assertEqual(html.lower().count("<script"), 1)
+
+            css_resp = client.get("/static/styles.css?v=2")
+            self.assertEqual(css_resp.status_code, 200)
+            self.assertIn(".chat-panel", css_resp.text)
+
+            js_resp = client.get("/static/app.js?v=2")
+            self.assertEqual(js_resp.status_code, 200)
+            js_text = js_resp.text
+            for forbidden_js in ("innerHTML", "insertAdjacentHTML", "outerHTML", "eval(", "new Function"):
+                self.assertNotIn(forbidden_js, js_text)
 
 
 if __name__ == "__main__":
