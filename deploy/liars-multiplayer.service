@@ -10,7 +10,7 @@ EnvironmentFile=-/etc/environment
 EnvironmentFile=/etc/liars-agent/multiplayer.env
 Environment=PYTHONUNBUFFERED=1
 ExecStart=/root/liars-agent/.venv/bin/python -m liars_agent.ui.server \
-  --host 0.0.0.0 \
+  --host 127.0.0.1 \
   --port 7860 \
   --max-rooms 16 \
   --max-concurrent-ai 8
