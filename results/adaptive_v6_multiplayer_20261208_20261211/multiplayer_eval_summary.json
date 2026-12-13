@@ -1,0 +1,740 @@
+{
+  "session_dates": "2026-12-08 to 2026-12-11",
+  "mode": "multiplayer",
+  "model_mode": "adaptive_v6",
+  "source_archive": "results/adaptive_v6_multiplayer_20261208_20261211/adaptive_v6_multiplayer_20261208_20261211.jsonl.gz",
+  "source_uncompressed_sha256": "834cb5225e60f62c912721c1b1d4021f5b75624b579f86466fdd1cd54f64831f",
+  "source_uncompressed_bytes": 13306288,
+  "archive_bytes": 317681,
+  "archive_sha256": "346e10c6afb60806daea43abfaee6c8a3488566e2237dd001f44df65caad9e56",
+  "total_games": 21,
+  "mixed_human_ai_games": 20,
+  "mixed_human_wins": 14,
+  "mixed_ai_wins": 6,
+  "mixed_human_win_rate": 0.7,
+  "all_human_games": 1,
+  "human_seat_count_distribution": {
+    "1": 9,
+    "2": 8,
+    "3": 3,
+    "4": 1
+  },
+  "total_takeover_events": 3,
+  "total_ai_takeover_steps": 0,
+  "winner_agents": {
+    "human_player": 15,
+    "qwen35_9b_lora_rl_adaptive_hunter": 1,
+    "qwen35_9b_lora_rl_balanced_companion": 2,
+    "qwen35_9b_lora_rl_blind_box": 2,
+    "qwen35_9b_lora_rl_mixed_bluffer": 1
+  },
+  "total_rounds": 241,
+  "total_steps": 1188,
+  "unique_game_ids": 21,
+  "unique_trajectory_hashes": 21,
+  "all_replays_independently_verified": true,
+  "agent_lineups": {
+    "qwen35_9b_lora_rl_balanced_companion | human_player | human_player | qwen35_9b_lora_rl_balanced_companion": 1,
+    "qwen35_9b_lora_rl_balanced_companion | qwen35_9b_lora_rl_balanced_companion | human_player | human_player": 2,
+    "human_player | human_player | human_player | qwen35_9b_lora_rl_balanced_companion": 1,
+    "qwen35_9b_lora_rl_balanced_companion | human_player | human_player | human_player": 1,
+    "qwen35_9b_lora_rl_blind_box | qwen35_9b_lora_rl_balanced_companion | human_player | human_player": 1,
+    "qwen35_9b_lora_rl_blind_box | qwen35_9b_lora_rl_blind_box | human_player | human_player": 1,
+    "qwen35_9b_lora_rl_blind_box | human_player | human_player | human_player": 1,
+    "human_player | human_player | human_player | human_player": 1,
+    "human_player | qwen35_9b_lora_rl_blind_box | qwen35_9b_lora_rl_balanced_companion | human_player": 1,
+    "human_player | human_player | qwen35_9b_lora_rl_balanced_companion | qwen35_9b_lora_rl_blind_box": 1,
+    "qwen35_9b_lora_rl_balanced_companion | human_player | qwen35_9b_lora_rl_balanced_companion | qwen35_9b_lora_rl_balanced_companion": 1,
+    "human_player | qwen35_9b_lora_rl_balanced_companion | human_player | qwen35_9b_lora_rl_balanced_companion": 1,
+    "qwen35_9b_lora_rl_balanced_companion | qwen35_9b_lora_rl_balanced_companion | qwen35_9b_lora_rl_balanced_companion | human_player": 2,
+    "qwen35_9b_lora_rl_balanced_companion | human_player | qwen35_9b_lora_rl | qwen35_9b_lora_rl_blind_box": 1,
+    "human_player | qwen35_9b_lora_rl_balanced_companion | qwen35_9b_lora_rl_blind_box | qwen35_9b_lora_rl_blind_box": 1,
+    "human_player | qwen35_9b_lora_rl_adaptive_hunter | qwen35_9b_lora_rl_adaptive_hunter | qwen35_9b_lora_rl_adaptive_hunter": 1,
+    "human_player | qwen35_9b_lora_rl_situational | qwen35_9b_lora_rl_situational | qwen35_9b_lora_rl_situational": 1,
+    "qwen35_9b_lora_rl_tempo_clearer | qwen35_9b_lora_rl_tempo_clearer | human_player | qwen35_9b_lora_rl_tempo_clearer": 1,
+    "human_player | qwen35_9b_lora_rl_mixed_bluffer | qwen35_9b_lora_rl_mixed_bluffer | qwen35_9b_lora_rl_mixed_bluffer": 1
+  },
+  "lora_rl_inline_belief_on_multiplayer_games": {
+    "note": "Multiplayer WebUI uses adaptive_v6 inline_p_bluff; small sample across multi-human rooms (21 games).",
+    "vs_human": {
+      "n": 243,
+      "empirical_bluff_rate": 0.6379,
+      "mean_predicted_prob": 0.4663,
+      "brier_score": 0.3338,
+      "log_loss": 0.8833,
+      "roc_auc": 0.3374
+    },
+    "vs_ai": {
+      "n": 277,
+      "empirical_bluff_rate": 0.4079,
+      "mean_predicted_prob": 0.4518,
+      "brier_score": 0.2508,
+      "log_loss": 0.701,
+      "roc_auc": 0.5755
+    },
+    "all": {
+      "n": 520,
+      "empirical_bluff_rate": 0.5154,
+      "mean_predicted_prob": 0.4586,
+      "brier_score": 0.2896,
+      "log_loss": 0.7862,
+      "roc_auc": 0.4756
+    },
+    "vs_human_by_claim_bucket": {
+      "c=1_rem=0": {
+        "n": 1,
+        "empirical_bluff_rate": 1.0,
+        "mean_predicted_prob": 0.2
+      },
+      "c=1_rem=1+": {
+        "n": 68,
+        "empirical_bluff_rate": 0.6618,
+        "mean_predicted_prob": 0.3897
+      },
+      "c=2_rem=0": {
+        "n": 1,
+        "empirical_bluff_rate": 0.0,
+        "mean_predicted_prob": 0.2
+      },
+      "c=2_rem=1+": {
+        "n": 129,
+        "empirical_bluff_rate": 0.7519,
+        "mean_predicted_prob": 0.4814
+      },
+      "c=3_rem=0": {
+        "n": 16,
+        "empirical_bluff_rate": 0.0,
+        "mean_predicted_prob": 0.425
+      },
+      "c=3_rem=1+": {
+        "n": 28,
+        "empirical_bluff_rate": 0.4286,
+        "mean_predicted_prob": 0.625
+      }
+    }
+  },
+  "games": [
+    {
+      "index": 1,
+      "saved_at": "2026-12-08T05:26:06.740180+00:00",
+      "room_code": "NNNWUK",
+      "game_id": "mp_c346ce57a3db49bba86839acc1348469",
+      "human_seats": [
+        1,
+        2
+      ],
+      "pure_human_seats": [
+        1,
+        2
+      ],
+      "winner_seat": 2,
+      "winner_agent": "human_player",
+      "winner_is_human": true,
+      "winner_is_pure_human": true,
+      "takeover_count": 1,
+      "total_rounds": 12,
+      "total_steps": 57,
+      "debug_seed_enabled": false,
+      "seat_agent_names": [
+        "qwen35_9b_lora_rl_balanced_companion",
+        "human_player",
+        "human_player",
+        "qwen35_9b_lora_rl_balanced_companion"
+      ],
+      "trajectory_hash": "3490508fff0fd9ddb075b7f93c89cefd0f727438ce85c69e73d651dc25146782",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 2,
+      "saved_at": "2026-12-08T07:45:56.042130+00:00",
+      "room_code": "Z98UA5",
+      "game_id": "mp_5496d28a7cc949369df1525805d16835",
+      "human_seats": [
+        2,
+        3
+      ],
+      "pure_human_seats": [
+        2,
+        3
+      ],
+      "winner_seat": 2,
+      "winner_agent": "human_player",
+      "winner_is_human": true,
+      "winner_is_pure_human": true,
+      "takeover_count": 0,
+      "total_rounds": 13,
+      "total_steps": 43,
+      "debug_seed_enabled": false,
+      "seat_agent_names": [
+        "qwen35_9b_lora_rl_balanced_companion",
+        "qwen35_9b_lora_rl_balanced_companion",
+        "human_player",
+        "human_player"
+      ],
+      "trajectory_hash": "693b308bed28fcbf703dd17b1a26821fde1f41f7210e8e885ded21b38dfc5e43",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 3,
+      "saved_at": "2026-12-08T07:50:00.406318+00:00",
+      "room_code": "Z98UA5",
+      "game_id": "mp_e9993267f8ed4f04b15f96f398d8502f",
+      "human_seats": [
+        0,
+        1,
+        2
+      ],
+      "pure_human_seats": [
+        0,
+        1,
+        2
+      ],
+      "winner_seat": 2,
+      "winner_agent": "human_player",
+      "winner_is_human": true,
+      "winner_is_pure_human": true,
+      "takeover_count": 0,
+      "total_rounds": 12,
+      "total_steps": 39,
+      "debug_seed_enabled": false,
+      "seat_agent_names": [
+        "human_player",
+        "human_player",
+        "human_player",
+        "qwen35_9b_lora_rl_balanced_companion"
+      ],
+      "trajectory_hash": "1ad39d9209cfda2531dd243cdcc95cca43e45feb92ea7f8548a442aa21b025e8",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 4,
+      "saved_at": "2026-12-08T07:54:16.854796+00:00",
+      "room_code": "Z98UA5",
+      "game_id": "mp_de37b36328d941a190e2b5496992d691",
+      "human_seats": [
+        1,
+        2,
+        3
+      ],
+      "pure_human_seats": [
+        1,
+        2,
+        3
+      ],
+      "winner_seat": 3,
+      "winner_agent": "human_player",
+      "winner_is_human": true,
+      "winner_is_pure_human": true,
+      "takeover_count": 0,
+      "total_rounds": 10,
+      "total_steps": 36,
+      "debug_seed_enabled": false,
+      "seat_agent_names": [
+        "qwen35_9b_lora_rl_balanced_companion",
+        "human_player",
+        "human_player",
+        "human_player"
+      ],
+      "trajectory_hash": "15e2c1b9d1f606722deba6666cfec658e3464901102f45cb9a43cdf69d5d8c52",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 5,
+      "saved_at": "2026-12-08T07:57:23.143103+00:00",
+      "room_code": "Z98UA5",
+      "game_id": "mp_b2fc5a3c25154482838aaefa944af43e",
+      "human_seats": [
+        2,
+        3
+      ],
+      "pure_human_seats": [
+        2,
+        3
+      ],
+      "winner_seat": 2,
+      "winner_agent": "human_player",
+      "winner_is_human": true,
+      "winner_is_pure_human": true,
+      "takeover_count": 0,
+      "total_rounds": 6,
+      "total_steps": 29,
+      "debug_seed_enabled": false,
+      "seat_agent_names": [
+        "qwen35_9b_lora_rl_blind_box",
+        "qwen35_9b_lora_rl_balanced_companion",
+        "human_player",
+        "human_player"
+      ],
+      "trajectory_hash": "b6b9c19d41a9695d8011c9e99608fd8b098b2c8e8170cdfac4b3605322f4910f",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 6,
+      "saved_at": "2026-12-08T08:06:12.287968+00:00",
+      "room_code": "Z98UA5",
+      "game_id": "mp_43dd45c4f7044a6fb620848b83499f2f",
+      "human_seats": [
+        2,
+        3
+      ],
+      "pure_human_seats": [
+        2,
+        3
+      ],
+      "winner_seat": 3,
+      "winner_agent": "human_player",
+      "winner_is_human": true,
+      "winner_is_pure_human": true,
+      "takeover_count": 0,
+      "total_rounds": 20,
+      "total_steps": 121,
+      "debug_seed_enabled": false,
+      "seat_agent_names": [
+        "qwen35_9b_lora_rl_blind_box",
+        "qwen35_9b_lora_rl_blind_box",
+        "human_player",
+        "human_player"
+      ],
+      "trajectory_hash": "cd91d0bbc9e0afda3296676c9169f003184e37c8219698c1767347b8dd109b5d",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 7,
+      "saved_at": "2026-12-08T08:14:22.650336+00:00",
+      "room_code": "Z98UA5",
+      "game_id": "mp_a97d7b355a7e4f83b1390c01c35f984b",
+      "human_seats": [
+        1,
+        2,
+        3
+      ],
+      "pure_human_seats": [
+        1,
+        2,
+        3
+      ],
+      "winner_seat": 0,
+      "winner_agent": "qwen35_9b_lora_rl_blind_box",
+      "winner_is_human": false,
+      "winner_is_pure_human": false,
+      "takeover_count": 0,
+      "total_rounds": 11,
+      "total_steps": 60,
+      "debug_seed_enabled": false,
+      "seat_agent_names": [
+        "qwen35_9b_lora_rl_blind_box",
+        "human_player",
+        "human_player",
+        "human_player"
+      ],
+      "trajectory_hash": "f5a1dbd59be8f9ecaf03c3d14d23add0e3db4fc01100e813bbdc4e5e62382315",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 8,
+      "saved_at": "2026-12-08T08:22:19.118776+00:00",
+      "room_code": "Z98UA5",
+      "game_id": "mp_a10a3a5b025a4c698f80cecee096807f",
+      "human_seats": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "pure_human_seats": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "winner_seat": 1,
+      "winner_agent": "human_player",
+      "winner_is_human": true,
+      "winner_is_pure_human": true,
+      "takeover_count": 2,
+      "total_rounds": 14,
+      "total_steps": 56,
+      "debug_seed_enabled": false,
+      "seat_agent_names": [
+        "human_player",
+        "human_player",
+        "human_player",
+        "human_player"
+      ],
+      "trajectory_hash": "38d8443dfa216af9954e39f2916acc6778f00d073c6ca0ac03a7e2ba804bce1d",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 9,
+      "saved_at": "2026-12-08T08:32:26.576557+00:00",
+      "room_code": "F32KHC",
+      "game_id": "mp_fd485cca8c3b45d1bbe7d864a26d1eb6",
+      "human_seats": [
+        2,
+        3
+      ],
+      "pure_human_seats": [
+        2,
+        3
+      ],
+      "winner_seat": 3,
+      "winner_agent": "human_player",
+      "winner_is_human": true,
+      "winner_is_pure_human": true,
+      "takeover_count": 0,
+      "total_rounds": 13,
+      "total_steps": 47,
+      "debug_seed_enabled": false,
+      "seat_agent_names": [
+        "qwen35_9b_lora_rl_balanced_companion",
+        "qwen35_9b_lora_rl_balanced_companion",
+        "human_player",
+        "human_player"
+      ],
+      "trajectory_hash": "7f2eef35992be6f771ba7b3f24ced51c328a2ee486e6f5fa5b8810b366749b2e",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 10,
+      "saved_at": "2026-12-08T08:50:48.698736+00:00",
+      "room_code": "C4BUMJ",
+      "game_id": "mp_ff8b3a21cdd2419883a0861baef00925",
+      "human_seats": [
+        0,
+        3
+      ],
+      "pure_human_seats": [
+        0,
+        3
+      ],
+      "winner_seat": 2,
+      "winner_agent": "qwen35_9b_lora_rl_balanced_companion",
+      "winner_is_human": false,
+      "winner_is_pure_human": false,
+      "takeover_count": 0,
+      "total_rounds": 11,
+      "total_steps": 56,
+      "debug_seed_enabled": false,
+      "seat_agent_names": [
+        "human_player",
+        "qwen35_9b_lora_rl_blind_box",
+        "qwen35_9b_lora_rl_balanced_companion",
+        "human_player"
+      ],
+      "trajectory_hash": "9b8a9f3bd623349e3da3455c655c2885e932919256800491b392a5802a6385be",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 11,
+      "saved_at": "2026-12-08T09:11:09.064595+00:00",
+      "room_code": "C4BUMJ",
+      "game_id": "mp_e3b5d24e46f34ca1802df2990ccde017",
+      "human_seats": [
+        0,
+        1
+      ],
+      "pure_human_seats": [
+        0,
+        1
+      ],
+      "winner_seat": 1,
+      "winner_agent": "human_player",
+      "winner_is_human": true,
+      "winner_is_pure_human": true,
+      "takeover_count": 0,
+      "total_rounds": 9,
+      "total_steps": 56,
+      "debug_seed_enabled": false,
+      "seat_agent_names": [
+        "human_player",
+        "human_player",
+        "qwen35_9b_lora_rl_balanced_companion",
+        "qwen35_9b_lora_rl_blind_box"
+      ],
+      "trajectory_hash": "9a6d55912b4e90165236eeeea3adaca5df589af390205ca4618aae97ddb7c89f",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 12,
+      "saved_at": "2026-12-10T03:30:53.227658+00:00",
+      "room_code": "MT4Q4D",
+      "game_id": "mp_22943c5332ca4f3a85696644f7f72099",
+      "human_seats": [
+        1
+      ],
+      "pure_human_seats": [
+        1
+      ],
+      "winner_seat": 0,
+      "winner_agent": "qwen35_9b_lora_rl_balanced_companion",
+      "winner_is_human": false,
+      "winner_is_pure_human": false,
+      "takeover_count": 0,
+      "total_rounds": 13,
+      "total_steps": 63,
+      "debug_seed_enabled": false,
+      "seat_agent_names": [
+        "qwen35_9b_lora_rl_balanced_companion",
+        "human_player",
+        "qwen35_9b_lora_rl_balanced_companion",
+        "qwen35_9b_lora_rl_balanced_companion"
+      ],
+      "trajectory_hash": "4d1d4a5aa1c54e98bb56b2739283a33ac1980318aecf2ab60c1291cff6d96f1e",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 13,
+      "saved_at": "2026-12-10T03:35:35.220699+00:00",
+      "room_code": "BX2AU9",
+      "game_id": "mp_15d708a98ee6450b9577c936324fa908",
+      "human_seats": [
+        0,
+        2
+      ],
+      "pure_human_seats": [
+        0,
+        2
+      ],
+      "winner_seat": 0,
+      "winner_agent": "human_player",
+      "winner_is_human": true,
+      "winner_is_pure_human": true,
+      "takeover_count": 0,
+      "total_rounds": 9,
+      "total_steps": 25,
+      "debug_seed_enabled": false,
+      "seat_agent_names": [
+        "human_player",
+        "qwen35_9b_lora_rl_balanced_companion",
+        "human_player",
+        "qwen35_9b_lora_rl_balanced_companion"
+      ],
+      "trajectory_hash": "aee03017c69cb645e0915643d60f1b6c4410cd9874e1fa0dca0657dacd3fd65f",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 14,
+      "saved_at": "2026-12-10T06:08:40.188257+00:00",
+      "room_code": "8ZR6PL",
+      "game_id": "mp_dbad91ee3d3a4a72a7fd6d01d5e72ff7",
+      "human_seats": [
+        3
+      ],
+      "pure_human_seats": [
+        3
+      ],
+      "winner_seat": 3,
+      "winner_agent": "human_player",
+      "winner_is_human": true,
+      "winner_is_pure_human": true,
+      "takeover_count": 0,
+      "total_rounds": 7,
+      "total_steps": 40,
+      "debug_seed_enabled": false,
+      "seat_agent_names": [
+        "qwen35_9b_lora_rl_balanced_companion",
+        "qwen35_9b_lora_rl_balanced_companion",
+        "qwen35_9b_lora_rl_balanced_companion",
+        "human_player"
+      ],
+      "trajectory_hash": "c71de6cebe2bcbb570e5437005a2ca15e5cf10b06dfbbc570c1150d4b492ca0a",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 15,
+      "saved_at": "2026-12-11T09:50:27.735170+00:00",
+      "room_code": "4ZLQMV",
+      "game_id": "mp_94f134c069be4a9daf74cf1a0c4bae1a",
+      "human_seats": [
+        1
+      ],
+      "pure_human_seats": [
+        1
+      ],
+      "winner_seat": 1,
+      "winner_agent": "human_player",
+      "winner_is_human": true,
+      "winner_is_pure_human": true,
+      "takeover_count": 0,
+      "total_rounds": 8,
+      "total_steps": 55,
+      "debug_seed_enabled": false,
+      "seat_agent_names": [
+        "qwen35_9b_lora_rl_balanced_companion",
+        "human_player",
+        "qwen35_9b_lora_rl",
+        "qwen35_9b_lora_rl_blind_box"
+      ],
+      "trajectory_hash": "9002eda9dd2e23c58d6c71f2fc102e5e0a3c1f574ee9151cd9f317f5f746fa1d",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 16,
+      "saved_at": "2026-12-11T09:52:10.650592+00:00",
+      "room_code": "Z2TMRG",
+      "game_id": "mp_bcb2397113564f069d0666b83bb94757",
+      "human_seats": [
+        3
+      ],
+      "pure_human_seats": [
+        3
+      ],
+      "winner_seat": 3,
+      "winner_agent": "human_player",
+      "winner_is_human": true,
+      "winner_is_pure_human": true,
+      "takeover_count": 0,
+      "total_rounds": 9,
+      "total_steps": 47,
+      "debug_seed_enabled": false,
+      "seat_agent_names": [
+        "qwen35_9b_lora_rl_balanced_companion",
+        "qwen35_9b_lora_rl_balanced_companion",
+        "qwen35_9b_lora_rl_balanced_companion",
+        "human_player"
+      ],
+      "trajectory_hash": "6edd4463018d325968f0f96966082be66c59f2bdc2e82d588e3b443bc6152dd4",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 17,
+      "saved_at": "2026-12-11T09:57:11.676371+00:00",
+      "room_code": "4ZLQMV",
+      "game_id": "mp_48952be72dfa4d038f2e19ef10bc6619",
+      "human_seats": [
+        0
+      ],
+      "pure_human_seats": [
+        0
+      ],
+      "winner_seat": 2,
+      "winner_agent": "qwen35_9b_lora_rl_blind_box",
+      "winner_is_human": false,
+      "winner_is_pure_human": false,
+      "takeover_count": 0,
+      "total_rounds": 12,
+      "total_steps": 75,
+      "debug_seed_enabled": false,
+      "seat_agent_names": [
+        "human_player",
+        "qwen35_9b_lora_rl_balanced_companion",
+        "qwen35_9b_lora_rl_blind_box",
+        "qwen35_9b_lora_rl_blind_box"
+      ],
+      "trajectory_hash": "cb8229d92e7d983817f94126297ac905e3d67f314551a54f670663eb90d17085",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 18,
+      "saved_at": "2026-12-11T09:57:25.356320+00:00",
+      "room_code": "VVSGQQ",
+      "game_id": "mp_dd7ecd2aec78404280060ac192c77260",
+      "human_seats": [
+        0
+      ],
+      "pure_human_seats": [
+        0
+      ],
+      "winner_seat": 3,
+      "winner_agent": "qwen35_9b_lora_rl_adaptive_hunter",
+      "winner_is_human": false,
+      "winner_is_pure_human": false,
+      "takeover_count": 0,
+      "total_rounds": 12,
+      "total_steps": 57,
+      "debug_seed_enabled": false,
+      "seat_agent_names": [
+        "human_player",
+        "qwen35_9b_lora_rl_adaptive_hunter",
+        "qwen35_9b_lora_rl_adaptive_hunter",
+        "qwen35_9b_lora_rl_adaptive_hunter"
+      ],
+      "trajectory_hash": "9c3c5031d0ba48b80e50f2580566bdde45f680737e978b118d613717d0ff733b",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 19,
+      "saved_at": "2026-12-11T10:01:47.840943+00:00",
+      "room_code": "D9DQ7F",
+      "game_id": "mp_8e80f36042d740dcb3e238d9bbc3bc9f",
+      "human_seats": [
+        0
+      ],
+      "pure_human_seats": [
+        0
+      ],
+      "winner_seat": 0,
+      "winner_agent": "human_player",
+      "winner_is_human": true,
+      "winner_is_pure_human": true,
+      "takeover_count": 0,
+      "total_rounds": 11,
+      "total_steps": 48,
+      "debug_seed_enabled": false,
+      "seat_agent_names": [
+        "human_player",
+        "qwen35_9b_lora_rl_situational",
+        "qwen35_9b_lora_rl_situational",
+        "qwen35_9b_lora_rl_situational"
+      ],
+      "trajectory_hash": "6b0e6b8a01f6a84ef505cc83361b640f042f0d73041c56c90e9bcf73140e5cb2",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 20,
+      "saved_at": "2026-12-11T10:08:28.317097+00:00",
+      "room_code": "D9DQ7F",
+      "game_id": "mp_6f8a3de1e1204561b59d6e511a523204",
+      "human_seats": [
+        2
+      ],
+      "pure_human_seats": [
+        2
+      ],
+      "winner_seat": 2,
+      "winner_agent": "human_player",
+      "winner_is_human": true,
+      "winner_is_pure_human": true,
+      "takeover_count": 0,
+      "total_rounds": 18,
+      "total_steps": 113,
+      "debug_seed_enabled": false,
+      "seat_agent_names": [
+        "qwen35_9b_lora_rl_tempo_clearer",
+        "qwen35_9b_lora_rl_tempo_clearer",
+        "human_player",
+        "qwen35_9b_lora_rl_tempo_clearer"
+      ],
+      "trajectory_hash": "15a15e6d07ad958471201bec393bf9b50840e97aabb5c38f2bef891341ccd91b",
+      "replay_deterministic_verified": true
+    },
+    {
+      "index": 21,
+      "saved_at": "2026-12-11T10:14:27.635599+00:00",
+      "room_code": "D9DQ7F",
+      "game_id": "mp_4293e2c72ce34d2daf9edee5adf25f3b",
+      "human_seats": [
+        0
+      ],
+      "pure_human_seats": [
+        0
+      ],
+      "winner_seat": 1,
+      "winner_agent": "qwen35_9b_lora_rl_mixed_bluffer",
+      "winner_is_human": false,
+      "winner_is_pure_human": false,
+      "takeover_count": 0,
+      "total_rounds": 11,
+      "total_steps": 65,
+      "debug_seed_enabled": false,
+      "seat_agent_names": [
+        "human_player",
+        "qwen35_9b_lora_rl_mixed_bluffer",
+        "qwen35_9b_lora_rl_mixed_bluffer",
+        "qwen35_9b_lora_rl_mixed_bluffer"
+      ],
+      "trajectory_hash": "fed52017ea490befa03b5469ce5b3fe6ab25b6e71f151a186ebd846283d3519b",
+      "replay_deterministic_verified": true
+    }
+  ]
+}
