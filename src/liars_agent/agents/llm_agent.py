@@ -67,7 +67,7 @@ class LLMAgent(BaseAgent):
     """
 
     def __init__(self, name: str = "qwen35_9b_zero_shot", mode: ModelMode = "zero_shot",
-                 model_version: str = "Qwen/Qwen3.5-9B", adapter_path: str | Path | None = None,
+                 model_version: str = "Qwen/Qwen3.5-9B", adapter_path: str | Path | dict[str, Any] | None = None,
                  seed: int = 42, api_base_url: str | None = None, api_key: str | None = None,
                  temperature: float = 0.35, *, backend: Any = None,
                  max_new_tokens: int = 256, top_p: float = 0.9,
@@ -95,24 +95,49 @@ class LLMAgent(BaseAgent):
         self.adapter_metadata: dict[str, Any] = {}
         self.checkpoint: str | None = None
         self.method_version: str = method_version or "v2"
+        is_hf_local = backend is not None and getattr(backend, "backend_kind", "tinker") == "hf_local"
         if adapter_path is not None:
-            path_text = str(adapter_path)
-            if path_text.startswith("tinker://"):
-                raise ValueError("A trained adapter requires contract-bearing metadata, not a bare checkpoint URI.")
+            if isinstance(adapter_path, dict):
+                if not is_hf_local:
+                    raise ValueError("A trained Tinker adapter requires a metadata file path.")
+                self.adapter_metadata = dict(adapter_path)
             else:
+                path_text = str(adapter_path)
+                if path_text.startswith("tinker://"):
+                    raise ValueError("A trained adapter requires contract-bearing metadata, not a bare checkpoint URI.")
                 path = Path(adapter_path)
                 if path.is_dir():
-                    path = path / "adapter_metadata.json"
-                self.adapter_metadata = json.loads(path.read_text(encoding="utf-8"))
-                if method_version is not None:
-                    require_contract(self.adapter_metadata, "adapter metadata", method_version=method_version)
+                    if (path / "adapter_metadata.json").exists():
+                        meta_file = path / "adapter_metadata.json"
+                    elif is_hf_local and (path / "contract_metadata.json").exists():
+                        meta_file = path / "contract_metadata.json"
+                    else:
+                        meta_file = path / "adapter_metadata.json"
+                    self.adapter_metadata = json.loads(meta_file.read_text(encoding="utf-8"))
+                    if (
+                        is_hf_local
+                        and (path / "adapter_config.json").exists()
+                        and not self.adapter_metadata.get("hf_repo_id")
+                        and not self.adapter_metadata.get("local_adapter_dir")
+                    ):
+                        self.adapter_metadata["local_adapter_dir"] = str(path)
                 else:
-                    self.method_version = require_supported_contract(self.adapter_metadata, "adapter metadata")
-                if self.adapter_metadata.get("base_model") != model_version:
-                    raise ValueError("Adapter metadata base_model does not match the configured model.")
+                    self.adapter_metadata = json.loads(path.read_text(encoding="utf-8"))
+            if method_version is not None:
+                require_contract(self.adapter_metadata, "adapter metadata", method_version=method_version)
+            else:
+                self.method_version = require_supported_contract(self.adapter_metadata, "adapter metadata")
+            if self.adapter_metadata.get("base_model") != model_version:
+                raise ValueError("Adapter metadata base_model does not match the configured model.")
+            if is_hf_local:
+                raw_ckpt = self.adapter_metadata.get("hf_repo_id") or self.adapter_metadata.get("local_adapter_dir")
+                if not isinstance(raw_ckpt, str) or not raw_ckpt.strip():
+                    raise ValueError("HF local adapter metadata must contain a non-empty hf_repo_id or local_adapter_dir.")
+                self.checkpoint = raw_ckpt.strip()
+            else:
                 self.checkpoint = self.adapter_metadata.get("sampler_path")
-            if not isinstance(self.checkpoint, str) or not self.checkpoint.startswith("tinker://") or "/sampler_weights/" not in self.checkpoint:
-                raise ValueError("Adapter must contain a real Tinker sampler_path.")
+                if not isinstance(self.checkpoint, str) or not self.checkpoint.startswith("tinker://") or "/sampler_weights/" not in self.checkpoint:
+                    raise ValueError("Adapter must contain a real Tinker sampler_path.")
         if mode in ("lora_sft", "lora_rs_improved", "lora_rl", "lora_rl_v2") and not self.checkpoint:
             raise ValueError(f"{mode} requires a trained adapter checkpoint.")
         if mode == "zero_shot" and self.checkpoint:

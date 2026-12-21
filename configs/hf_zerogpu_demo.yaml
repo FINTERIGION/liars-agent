@@ -1,0 +1,18 @@
+backend: hf_local
+base_model: Qwen/Qwen3.5-9B
+enable_zero_shot: false
+merge_adapter: true
+method_version: adaptive_v6
+rl_adapter: configs/hf_rl_adapter_metadata.json
+classifier_weights: results/adaptive_v6_20261203/models/small_classifier_weights.json
+contract:
+  decision_schema_version: canonical_belief_coupled_persona_v6
+  observation_version: public_history_phase_profile_v6
+  prompt_sha256: b462dbc01ec66b5d3fb4f77af89c90ac6cf426d369228769f954640b40a94118
+  rules_version: liars_bar_research_v2
+  teacher_version: calibrated_persona_posterior_continuation_v6
+sampling:
+  fallback_strategy: card_counter_safe
+  max_new_tokens: 256
+  temperature: 0.45
+  top_p: 0.9

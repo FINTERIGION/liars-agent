@@ -105,7 +105,7 @@ def resolve_available_ai_choices(config: dict[str, Any] | None) -> list[str]:
     choices: list[str] = list(RULE_CHOICES)
     if cfg.get("classifier_weights"):
         choices.append("small_classifier")
-    if cfg.get("base_model"):
+    if cfg.get("base_model") and cfg.get("enable_zero_shot", True):
         choices.append("qwen35_9b_zero_shot")
     if cfg.get("sft_adapter"):
         choices.append("qwen35_9b_lora_sft")
@@ -296,12 +296,21 @@ def configured_agent_factory(
     prewarm: bool = False,
     budget_limit_override: float | None = None,
     session_budget_usd: float | None = None,
+    backend_override: Any = None,
 ) -> AgentFactory:
     """Share a model service while keeping each player's game state separate."""
     method_version = require_supported_contract(config, "UI model config")
     sampling = config.get("sampling", {})
     if sampling.get("fallback_strategy", "card_counter_safe") != "card_counter_safe":
         raise ValueError("The supported model fallback is card_counter_safe.")
+
+    backend_kind = str(config.get("backend", "tinker")).strip().lower()
+    is_hf_local = backend_kind == "hf_local" or (
+        backend_override is not None
+        and getattr(backend_override, "backend_kind", "tinker") == "hf_local"
+    )
+    if backend_kind not in ("tinker", "hf_local"):
+        raise ValueError(f"Unsupported UI model backend: {backend_kind!r}")
 
     if budget_limit_override is not None:
         if (
@@ -330,7 +339,7 @@ def configured_agent_factory(
         else:
             effective_budget_limit = float(budget_limit_override)
 
-    backend = None
+    backend = backend_override
     backend_lock = threading.Lock()
     session_budget_lock = threading.RLock()
     session_baseline_spent: float | None = None
@@ -349,20 +358,64 @@ def configured_agent_factory(
                     snap.get("reserved_unknown_usd", 0.0)
                 )
 
+    def _resolve_hf_adapter_id() -> str | None:
+        direct = config.get("hf_repo_id")
+        if isinstance(direct, str) and direct.strip():
+            return direct.strip()
+        for key in ("rl_adapter", "rl_v2_adapter", "sft_adapter", "rs_adapter"):
+            val = config.get(key)
+            if not val:
+                continue
+            if isinstance(val, dict):
+                cand = val.get("hf_repo_id") or val.get("local_adapter_dir")
+                if isinstance(cand, str) and cand.strip():
+                    return cand.strip()
+                continue
+            p = Path(val)
+            if p.is_dir():
+                if (p / "adapter_metadata.json").exists():
+                    meta_file = p / "adapter_metadata.json"
+                else:
+                    meta_file = p / "contract_metadata.json"
+                if meta_file.exists():
+                    meta = json.loads(meta_file.read_text(encoding="utf-8"))
+                    cand = meta.get("hf_repo_id") or meta.get("local_adapter_dir")
+                    if isinstance(cand, str) and cand.strip():
+                        return cand.strip()
+                if (p / "adapter_config.json").exists():
+                    return str(p)
+            elif p.exists():
+                meta = json.loads(p.read_text(encoding="utf-8"))
+                cand = meta.get("hf_repo_id") or meta.get("local_adapter_dir")
+                if isinstance(cand, str) and cand.strip():
+                    return cand.strip()
+        return None
+
     def _get_backend():
         nonlocal backend
         with backend_lock:
             if backend is None:
-                from liars_agent.training.tinker_backend import TinkerBackend
+                if is_hf_local:
+                    from liars_agent.training.hf_local_backend import HFLocalBackend
 
-                if effective_budget_limit is None:
-                    raise KeyError("budget_limit_usd")
-                backend = TinkerBackend(
-                    base_model=config["base_model"],
-                    budget_path=config["budget_path"],
-                    budget_limit_usd=effective_budget_limit,
-                )
-                _capture_session_baseline(backend)
+                    backend = HFLocalBackend(
+                        base_model=config["base_model"],
+                        adapter_id=_resolve_hf_adapter_id(),
+                        merge_adapter=bool(config.get("merge_adapter", True)),
+                        torch_dtype=str(config.get("torch_dtype", "bfloat16")),
+                        device_map=config.get("device_map"),
+                    )
+                else:
+                    from liars_agent.training.tinker_backend import TinkerBackend
+
+                    if effective_budget_limit is None:
+                        raise KeyError("budget_limit_usd")
+                    backend = TinkerBackend(
+                        base_model=config["base_model"],
+                        budget_path=config["budget_path"],
+                        budget_limit_usd=effective_budget_limit,
+                    )
+                    _capture_session_baseline(backend)
             return backend
 
     def is_backend_initialized() -> bool:
@@ -399,7 +452,7 @@ def configured_agent_factory(
 
     def start_prewarm() -> threading.Thread | None:
         nonlocal prewarm_started
-        if not config.get("base_model"):
+        if is_hf_local or backend_override is not None or not config.get("base_model"):
             return None
         with prewarm_lock:
             if prewarm_started:
@@ -455,6 +508,8 @@ def configured_agent_factory(
             )
         if spec not in MODEL_MODES:
             return build_agent_by_spec(spec, seed)
+        if spec == "qwen35_9b_zero_shot" and not config.get("enable_zero_shot", True):
+            raise ValueError("Zero-shot mode is disabled in this UI configuration.")
         from liars_agent.agents.llm_agent import LLMAgent
 
         active_backend = _get_backend()

@@ -1,0 +1,19 @@
+{
+  "adapter_name": "qwen35_9b_liars_lora_rl_adaptive_v6",
+  "base_model": "Qwen/Qwen3.5-9B",
+  "hf_repo_id": "FINTERIGION/liars-bar-qwen3.5-9b",
+  "method_version": "adaptive_v6",
+  "stage": "rl",
+  "checkpoint_step": 30,
+  "tasks": [
+    "action",
+    "belief"
+  ],
+  "contract": {
+    "rules_version": "liars_bar_research_v2",
+    "observation_version": "public_history_phase_profile_v6",
+    "teacher_version": "calibrated_persona_posterior_continuation_v6",
+    "decision_schema_version": "canonical_belief_coupled_persona_v6",
+    "prompt_sha256": "b462dbc01ec66b5d3fb4f77af89c90ac6cf426d369228769f954640b40a94118"
+  }
+}

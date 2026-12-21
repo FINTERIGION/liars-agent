@@ -410,6 +410,8 @@ def render_table_html(view: dict[str, Any]) -> str:
             banner_bg, banner_text = "#1e3a8a", f"🏁 AI 观战结束：Seat {winner_seat}（{html.escape(winner_name)}）获胜。"
     elif status == "paused_ai":
         banner_bg, banner_text = "#78350f", "⚠️ AI 回合因服务异常暂停，已完成动作已保留，请点击「继续 AI 回合」。"
+    elif status == "paused_step_limit":
+        banner_bg, banner_text = "#3730a3", "⏸️ 本次已推进多步 AI 回合，已完成动作已保留，请点击下方「🔄 继续 AI 回合」继续。"
     elif human_seat is not None and turn_seat == human_seat:
         banner_bg, banner_text = "#1d4ed8", f"👉 轮到你行动（Seat {human_seat}）！请在下方选择出牌或质疑。"
     else:
@@ -631,23 +633,68 @@ def summarize_replay_personas(replay: GameReplayBundle | None) -> str:
     return "\n".join(lines)
 
 
-def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path | None = None, *, prewarm: bool = False):
+def create_ui(
+    model_config: dict[str, Any] | None = None,
+    log_path: str | Path | None = None,
+    *,
+    prewarm: bool = False,
+    backend_override: Any = None,
+    max_ai_steps_per_click: int | None = None,
+    demo_banner_md: str | None = None,
+):
     """Construct the UI without starting a server (also used by UI tests)."""
     import gradio as gr
 
+    if max_ai_steps_per_click is not None and (
+        isinstance(max_ai_steps_per_click, bool) or int(max_ai_steps_per_click) < 1
+    ):
+        raise ValueError("max_ai_steps_per_click must be a positive integer or None.")
+
     config = dict(model_config or {})
-    agent_factory = configured_agent_factory(config, prewarm=False) if config else build_agent_by_spec
+    agent_factory = (
+        configured_agent_factory(config, prewarm=False, backend_override=backend_override)
+        if config
+        else build_agent_by_spec
+    )
     ai_choices = resolve_available_ai_choices(config)
     all_seat_choices = [("真人玩家 (human)", "human")] + [(_agent_label(c), c) for c in ai_choices]
     default_s1, default_s2, default_s3 = resolve_default_ai_seats(config)
     default_temp = resolve_default_temperature(config)
 
+    has_sft = "qwen35_9b_lora_sft" in ai_choices
+    has_rlv2 = "qwen35_9b_lora_rl_v2" in ai_choices
+    has_v6_fixed_trio = all(
+        spec in ai_choices
+        for spec in (
+            "qwen35_9b_lora_rl_tempo_clearer",
+            "qwen35_9b_lora_rl_mixed_bluffer",
+            "qwen35_9b_lora_rl_adaptive_hunter",
+        )
+    )
+    mixed_btn_label = (
+        "预设：综合体验桌 (RL+SFT+记牌)"
+        if has_sft
+        else "预设：人机混搭桌 (RL+变色龙+记牌)"
+    )
+    if has_rlv2 or has_sft:
+        hard_btn_label = "预设：纯强模型高压桌 (RL+RLv2+SFT)"
+    elif has_v6_fixed_trio:
+        hard_btn_label = "预设：三牌风明牌对照桌 (清牌+混打+鹰眼)"
+    else:
+        hard_btn_label = "预设：纯强模型高压桌 (3×RL)"
+
+    default_header_md = (
+        "# 🃏 骗子酒馆 AI — 真人对局测试与决策复盘工作台\n"
+        + (
+            "支持 **任意座位（或随机座位）** 参与对局、多牌风盲盒陪玩、中文可视化牌桌、终局全量底牌/牌风/信念复盘，以及自动保存真人战绩日志。"
+            if log_path is not None
+            else "支持 **任意座位（或随机座位）** 参与对局、多牌风盲盒陪玩、中文可视化牌桌与终局全量底牌/牌风/信念复盘。"
+        )
+    )
+
     with gr.Blocks(title="骗子酒馆 AI 决策复盘工作台") as demo:
         session_state = gr.State(None)
-        gr.Markdown(
-            "# 🃏 骗子酒馆 AI — 真人对局测试与决策复盘工作台\n"
-            "支持 **任意座位（或随机座位）** 参与对局、多牌风盲盒陪玩、中文可视化牌桌、终局全量底牌/牌风/信念复盘，以及自动保存真人战绩日志。"
-        )
+        gr.Markdown(demo_banner_md if demo_banner_md is not None else default_header_md)
         with gr.Row():
             s0 = gr.Dropdown(all_seat_choices, value="human", label="Seat 0")
             s1 = gr.Dropdown(all_seat_choices, value=default_s1, label="Seat 1")
@@ -656,8 +703,8 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
             start_btn = gr.Button("🎮 开始新对局", variant="primary")
         with gr.Row():
             preset_blindbox_btn = gr.Button("预设：多变陪玩盲盒桌", size="sm")
-            preset_mixed_btn = gr.Button("预设：综合体验桌 (RL+SFT+记牌)", size="sm")
-            preset_hard_btn = gr.Button("预设：纯强模型高压桌 (RL+RLv2+SFT)", size="sm")
+            preset_mixed_btn = gr.Button(mixed_btn_label, size="sm")
+            preset_hard_btn = gr.Button(hard_btn_label, size="sm")
             preset_rule_btn = gr.Button("预设：规则基线对照桌", size="sm")
             temp_slider = gr.Slider(0.2, 0.9, value=default_temp, step=0.05, label="策略多变度（温度）")
             random_seat_cb = gr.Checkbox(value=False, label="开局随机分配 4 个座位（消除 Seat 0 先手偏差）")
@@ -688,20 +735,33 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
                 replay_out = gr.JSON(label="终局复盘：动作说明、概率来源与事后真值")
                 profile_out = gr.JSON(label="本局行为画像与回放校验")
 
-        with gr.Accordion("📊 本地真人战绩统计（自动落盘）", open=True):
+        with gr.Accordion("📊 本地真人战绩统计（自动落盘）", open=True, visible=log_path is not None):
             log_summary_md = gr.Markdown(value=summarize_human_game_logs(log_path))
 
         with gr.Accordion("🔧 原始玩家观测 JSON（调试视图）", open=False):
             state_out = gr.JSON(label="当前玩家视图 / 结局")
 
-        def render(session: InteractiveSessionManager, *, reset_replay: bool = False):
+        def render(
+            session: InteractiveSessionManager,
+            *,
+            reset_replay: bool = False,
+            paused_by_step_limit: bool = False,
+            steps_advanced: int = 0,
+        ):
             view = session.get_current_view()
             choices = session.human_action_choices()
             finished = session.engine is not None and session.engine.is_game_over()
             total_steps = len(session.engine.step_truth_logs) if session.engine else 0
+            effective_step_pause = bool(paused_by_step_limit and not session.ai_error and not finished)
+            if effective_step_pause:
+                view = dict(view, status="paused_step_limit")
             status_parts = []
             if session.ai_error:
                 status_parts.append(f"⚠️ AI 回合暂停：{session.ai_error}。已完成步骤保留，可点击「继续 AI 回合」。")
+            elif effective_step_pause:
+                status_parts.append(
+                    f"⏸️ 本次已推进 {steps_advanced} 步 AI 回合，点击「🔄 继续 AI 回合」继续。"
+                )
             if session.last_log_error:
                 status_parts.append(f"⚠️ 日志写入失败：{session.last_log_error}")
             elif finished and session.log_path is not None:
@@ -742,7 +802,7 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
                 state_upd,
                 gr.Radio(choices=choices, value=choices[0][1] if choices else None, interactive=bool(choices)),
                 gr.Button(interactive=bool(choices)),
-                gr.Button(interactive=bool(session.ai_error)),
+                gr.Button(interactive=bool(session.ai_error or effective_step_pause)),
                 "\n\n".join(status_parts),
                 slider_upd,
                 inspect_upd,
@@ -751,6 +811,17 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
                 profile_upd,
                 log_summary_upd,
             )
+
+        def _stream_ai_turns(session: InteractiveSessionManager, enable_belief_head: bool):
+            steps_taken = 0
+            step_cap = int(max_ai_steps_per_click) if max_ai_steps_per_click is not None else None
+            while session.needs_ai_turn():
+                session.step_one_ai_turn(include_belief=bool(enable_belief_head))
+                steps_taken += 1
+                hit_cap = bool(step_cap is not None and steps_taken >= step_cap and session.needs_ai_turn())
+                yield render(session, paused_by_step_limit=hit_cap, steps_advanced=steps_taken)
+                if hit_cap:
+                    return
 
         def on_start(a0, a1, a2, a3, enable_belief_head, temp_val, randomize_seats, use_debug_seed, seed):
             specs = [a0, a1, a2, a3]
@@ -769,9 +840,7 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
             except ValueError as exc:
                 raise gr.Error(str(exc)) from exc
             yield render(session, reset_replay=True)
-            while session.needs_ai_turn():
-                session.step_one_ai_turn(include_belief=bool(enable_belief_head))
-                yield render(session)
+            yield from _stream_ai_turns(session, bool(enable_belief_head))
 
         def on_action(session, action_id, enable_belief_head):
             if session is None:
@@ -781,9 +850,7 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
             except ValueError as exc:
                 raise gr.Error(str(exc)) from exc
             yield render(session)
-            while session.needs_ai_turn():
-                session.step_one_ai_turn(include_belief=bool(enable_belief_head))
-                yield render(session)
+            yield from _stream_ai_turns(session, bool(enable_belief_head))
 
         def on_resume(session, enable_belief_head):
             if session is None:
@@ -794,9 +861,7 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
                 raise gr.Error("当前已轮到真人行动。")
             session.ai_error = None
             yield render(session)
-            while session.needs_ai_turn():
-                session.step_one_ai_turn(include_belief=bool(enable_belief_head))
-                yield render(session)
+            yield from _stream_ai_turns(session, bool(enable_belief_head))
 
         def on_inspect(session, index):
             data = session.inspect_replay_step(int(index)) if session else {"status": "idle"}
@@ -813,6 +878,13 @@ def create_ui(model_config: dict[str, Any] | None = None, log_path: str | Path |
             return ("human", *resolve_ai_preset("mixed", ai_choices))
 
         def preset_hard():
+            if not (has_rlv2 or has_sft) and has_v6_fixed_trio:
+                return (
+                    "human",
+                    "qwen35_9b_lora_rl_tempo_clearer",
+                    "qwen35_9b_lora_rl_mixed_bluffer",
+                    "qwen35_9b_lora_rl_adaptive_hunter",
+                )
             return ("human", *resolve_ai_preset("hard", ai_choices))
 
         def preset_rule():
