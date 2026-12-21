@@ -414,6 +414,272 @@ class SessionTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, msg=f"stderr:\n{proc.stderr}")
             self.assertNotIn("_DeadlockError", proc.stderr)
 
+    def test_interactive_card_selection_cap_duplicate_ranks_and_challenge(self):
+        session = InteractiveSessionManager()
+        session.start_game(
+            seat0_spec="human",
+            seat1_spec="card_counter",
+            seat2_spec="card_counter",
+            seat3_spec="card_counter",
+            game_seed=2026,
+            auto_advance=True,
+        )
+        # Ensure we are on human turn with at least 4 cards in hand.
+        self.assertTrue(session.is_human_turn())
+        obs = session.engine.get_observation(0)
+        self.assertGreaterEqual(len(obs.own_hand), 4)
+
+        # Toggle 3 cards, verify 4th is capped at 3, then untoggle index 1.
+        self.assertEqual(session.toggle_card_selection(0), [0])
+        self.assertEqual(session.toggle_card_selection(2), [0, 2])
+        self.assertEqual(session.toggle_card_selection(1), [0, 1, 2])
+        self.assertEqual(session.toggle_card_selection(3), [0, 1, 2])
+        self.assertEqual(session.toggle_card_selection(1), [0, 2])
+
+        resolved = session.resolve_selected_play_action()
+        self.assertIsNotNone(resolved)
+        self.assertEqual(resolved.action_type, "PLAY")
+        self.assertEqual(
+            sorted(resolved.cards),
+            sorted([obs.own_hand[0], obs.own_hand[2]]),
+        )
+
+        # Out-of-range indices are ignored safely.
+        self.assertEqual(session.toggle_card_selection(99), [0, 2])
+        self.assertEqual(session.toggle_card_selection(-1), [0, 2])
+
+        # Submitting the resolved play action clears selection automatically.
+        session.submit_human_action(resolved.action_id, auto_advance=False)
+        self.assertEqual(session.selected_card_indices, [])
+        self.assertIsNone(session.resolve_selected_play_action())
+
+        # Start a game where human sits at Seat 1 so Seat 0 opens with a PLAY -> Seat 1 has legal CHALLENGE.
+        session2 = InteractiveSessionManager()
+        session2.start_game(
+            seat0_spec="card_counter",
+            seat1_spec="human",
+            seat2_spec="card_counter",
+            seat3_spec="card_counter",
+            game_seed=42,
+            auto_advance=True,
+        )
+        self.assertFalse(session2.engine.is_game_over())
+        self.assertTrue(session2.is_human_turn())
+        self.assertIsNotNone(session2.engine.get_observation(1).last_claim)
+        chal = session2.get_challenge_action()
+        self.assertIsNotNone(chal)
+        self.assertEqual(chal.action_type, "CHALLENGE")
+
+        # Clear selection explicitly works.
+        session2.toggle_card_selection(0)
+        self.assertEqual(session2.selected_card_indices, [0])
+        self.assertEqual(session2.clear_card_selection(), [])
+
+    def test_bilingual_renderers_isolation_and_replay_board(self):
+        from liars_agent.ui.presentation import (
+            build_ui_launch_kwargs,
+            render_hero_html,
+            render_lineup_strip_html,
+            render_persona_reveal_html,
+            render_replay_board_html,
+            render_rules_guide_html,
+            render_selection_hint_html,
+        )
+
+        # Verify Gradio 6 launch kwargs (theme + dark CSS)
+        launch_kw = build_ui_launch_kwargs()
+        self.assertIn("theme", launch_kw)
+        self.assertIn("css", launch_kw)
+        self.assertIn(".lb-card-selected", launch_kw["css"])
+        self.assertIn("color-scheme: dark", launch_kw["css"])
+
+        # Hero, guide, and lineup strip render cleanly in ZH and EN
+        self.assertIn("骗子酒馆 AI", render_hero_html("zh", is_hf_demo=True, adapter_repo_id="org/repo"))
+        self.assertIn("Liar's Bar AI", render_hero_html("en", is_hf_demo=True, adapter_repo_id="org/repo"))
+        self.assertIn("规则速览", render_rules_guide_html("zh", is_hf_demo=True))
+        self.assertIn("Rules (60s)", render_rules_guide_html("en", is_hf_demo=True))
+        self.assertIn("当前阵容", render_lineup_strip_html(["human", "card_counter", "card_counter", "card_counter"], "zh"))
+        self.assertIn("Lineup", render_lineup_strip_html(["human", "card_counter", "card_counter", "card_counter"], "en"))
+
+        # Strict mid-game isolation across all renderers + hand widget payload + logs
+        from liars_agent.ui.presentation import build_hand_widget_payload, render_logs_html
+        session = InteractiveSessionManager()
+        view = session.start_game(game_seed=2026)
+        for lang in ("zh", "en"):
+            tbl = render_table_html(view, lang)
+            hint = render_selection_hint_html(view, [0], lang)
+            logs = render_logs_html(view, lang)
+            hand_json = build_hand_widget_payload(view, lang)
+            locked_board = render_replay_board_html(session.inspect_replay_step(0), lang)
+            for payload_str in (tbl, hint, logs, hand_json, locked_board):
+                self.assertNotIn("fatal_chamber", payload_str)
+            self.assertIn("Seat 0", tbl)
+            parsed_hand = json.loads(hand_json)
+            self.assertTrue(parsed_hand["can_play"])
+            self.assertEqual(parsed_hand["own_hand"], view["observation"]["own_hand"])
+            self.assertGreater(len(parsed_hand["legal_play_actions"]), 0)
+
+        # Complete game and check visual replay board + minimal fixture safety + 1-indexed fatal slot
+        self.finish_human_game(session)
+        step0 = session.inspect_replay_step(0)
+        zh_board = render_replay_board_html(step0, "zh")
+        en_board = render_replay_board_html(step0, "en")
+        self.assertIn("实弹：第", zh_board)
+        self.assertIn("Bullet: #", en_board)
+        self.assertIn("True Hands & Lethal Chambers", render_replay_markdown(step0, "en"))
+        self.assertEqual(render_persona_reveal_html(session.latest_replay, "en"), "")
+
+        # Minimal fixture with missing optional observation keys + 1-indexed fatal_slot=6
+        minimal_step = {
+            "step_index": 0,
+            "total_steps": 1,
+            "round_id": 1,
+            "step_id": 0,
+            "actor_seat": 1,
+            "actor_agent": "qwen35_9b_lora_rl_blind_box",
+            "decision_time_visible": {"target_rank": "A"},
+            "agent_decision_and_belief": {
+                "chosen_action": {"action_type": "PLAY", "cards": ["A"]},
+                "belief_bluff_prob": 0.42,
+                "belief_source": "inline_llm",
+                "estimated_opponent_style": "persona:tempo_clearer",
+                "latency_ms": 120.0,
+                "was_fallback": False,
+            },
+            "post_hoc_ground_truth": {
+                "all_players_true_hands": {"0": ["Q"], "1": ["A"], "2": ["K"], "3": ["JOKER"]},
+                "all_players_fatal_chambers": {"0": 1, "1": 6, "2": 3, "3": 4},
+                "pending_claim_actual_cards": None,
+                "pending_claim_was_bluff": None,
+                "round_resolution": None,
+            },
+        }
+        min_zh = render_replay_board_html(minimal_step, "zh")
+        min_en = render_replay_board_html(minimal_step, "en")
+        self.assertIn("第 6 枪", min_zh)
+        self.assertIn("42.0%", min_zh)
+        self.assertIn("Bullet: #6", min_en)
+        self.assertIn("Tempo Clearer", min_en)
+
+    def test_unique_api_names_and_paused_language_switch_preserves_resume(self):
+        try:
+            import gradio  # noqa: F401
+        except ImportError:
+            self.skipTest("Install the UI extra to exercise Gradio construction")
+
+        demo = create_ui(log_path=None, max_ai_steps_per_click=2, is_hf_demo=True)
+        # Canonical public api_names must be strictly unique (no collision with auxiliary buttons).
+        canonical = {"start_game", "submit_action", "inspect_replay", "resume_ai"}
+        all_api_names = [
+            dep["api_name"]
+            for dep in demo.config["dependencies"]
+            if dep.get("api_name")
+        ]
+        self.assertEqual(len(all_api_names), len(set(all_api_names)))
+        public_api_names = [
+            dep["api_name"]
+            for dep in demo.config["dependencies"]
+            if dep.get("api_visibility") == "public"
+        ]
+        self.assertEqual(set(public_api_names), canonical)
+        self.assertEqual(len(public_api_names), len(canonical))
+
+        # Find start_game, resume_ai, and lang_radio change handlers.
+        fn_by_api = {
+            dep["api_name"]: demo.fns[idx].fn
+            for idx, dep in enumerate(demo.config["dependencies"])
+            if dep.get("api_name")
+        }
+        lang_change_fn = next(
+            demo.fns[idx].fn
+            for idx, dep in enumerate(demo.config["dependencies"])
+            if demo.fns[idx].fn.__name__ == "on_lang_change"
+        )
+
+        # Pause a 4-AI game at 2 steps, switch language to English, verify resume stays enabled.
+        start_frames = list(
+            fn_by_api["start_game"](
+                "card_counter", "card_counter", "card_counter", "card_counter",
+                False, 0.45, False, True, 2026, "zh",
+            )
+        )
+        session = start_frames[-1][0]
+        self.assertTrue(session.paused_by_step_limit)
+        self.assertTrue(start_frames[-1][5].constructor_args["interactive"])
+        self.assertTrue(start_frames[-1][5].constructor_args["visible"])
+
+        lang_out = lang_change_fn(
+            "en", session, "card_counter", "card_counter", "card_counter", "card_counter", 0.45, False, 0
+        )
+        self.assertEqual(session.ui_lang, "en")
+        # Table HTML switched to English paused banner (index 20)
+        table_en = lang_out[20]
+        self.assertIn("Continue AI Turns", table_en)
+        # Resume button in lang_out (index 22) stays interactive & visible
+        resume_en = lang_out[22]
+        self.assertTrue(resume_en.constructor_args["interactive"])
+        self.assertTrue(resume_en.constructor_args["visible"])
+        self.assertIn("Continue AI Turns", resume_en.constructor_args["value"])
+
+        # Verify zero-lag client-side hand_action dependency collects EventData properly!
+        hand_dep_idx = next(
+            idx
+            for idx, dep in enumerate(demo.config["dependencies"])
+            if demo.fns[idx].fn.__name__ == "on_hand_widget_action"
+        )
+        self.assertTrue(demo.config["dependencies"][hand_dep_idx]["collects_event_data"])
+        hand_action_fn = demo.fns[hand_dep_idx].fn
+
+        # Resuming after language switch keeps English & advances 2 more steps.
+        resume_frames = list(fn_by_api["resume_ai"](session, False, "en"))
+        self.assertEqual(len(session.engine.step_truth_logs), 4)
+        self.assertIn("Continue AI Turns", resume_frames[-1][1])
+
+        # Finish the 4-AI game, verify post-game replay board unlocks, then start Game 2 and verify reset clears it.
+        while not session.engine.is_game_over():
+            resume_frames = list(fn_by_api["resume_ai"](session, False, "en"))
+        final_frame = resume_frames[-1]
+        self.assertTrue(session.engine.is_game_over())
+        self.assertIn("Bullet: #", final_frame[17])
+        self.assertTrue(final_frame[18].constructor_args["open"])
+
+        game2_frames = list(
+            fn_by_api["start_game"](
+                "human", "card_counter", "card_counter", "card_counter",
+                False, 0.45, False, True, 2027, "en",
+            )
+        )
+        first_game2 = game2_frames[0]
+        self.assertEqual(first_game2[16], "")
+        self.assertNotIn("Bullet: #", first_game2[17])
+        self.assertFalse(first_game2[18].constructor_args["open"])
+        self.assertIsNone(first_game2[2])
+
+        # Exercise client-side hand_widget submit via EventData on human's turn
+        latest_frame = game2_frames[-1]
+        hs = latest_frame[0]
+        while hs.needs_ai_turn():
+            latest_frame = list(fn_by_api["resume_ai"](hs, False, "en"))[-1]
+            hs = latest_frame[0]
+        self.assertTrue(hs.is_human_turn())
+        hand_payload = json.loads(latest_frame[13])
+        self.assertTrue(hand_payload["can_act"])
+        self.assertEqual(hand_payload["human_seat"], 0)
+        self.assertGreater(len(hand_payload["legal_play_actions"]), 0)
+        chosen_id = hand_payload["legal_play_actions"][0]["action_id"]
+        import gradio as gr
+        evt = gr.EventData(None, {"action_id": chosen_id})
+        steps_before = len(hs.engine.step_truth_logs)
+        act_frames = list(hand_action_fn(hs, False, "en", evt))
+        self.assertGreater(len(hs.engine.step_truth_logs), steps_before)
+        next_payload = json.loads(act_frames[-1][13])
+        self.assertIsInstance(next_payload, dict)
+        self.assertEqual(next_payload["lang"], "en")
+
+        # Invalid/empty EventData must raise gr.Error cleanly without advancing state
+        with self.assertRaises(gr.Error):
+            list(hand_action_fn(hs, False, "en", gr.EventData(None, {})))
+
 
 if __name__ == "__main__":
     unittest.main()

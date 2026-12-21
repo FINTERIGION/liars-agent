@@ -28,6 +28,7 @@ from liars_agent.training.hf_local_backend import (
     run_torch_score_bluff,
 )
 from liars_agent.ui.app import create_ui
+from liars_agent.ui.presentation import build_ui_launch_kwargs
 
 
 def _resolve_app_path(raw: Any) -> Any:
@@ -128,22 +129,17 @@ BACKEND = HFLocalBackend(
     merge_adapter=True,
 )
 
-DEMO_BANNER_MD = (
-    "# 🃏 骗子酒馆 AI — Qwen3.5-9B (`adaptive_v6` RL) ZeroGPU 对局体验\n"
-    f"基于 [`{ADAPTER_REPO_ID}`](https://huggingface.co/{ADAPTER_REPO_ID})（基座 `{BASE_MODEL_ID}`）单模型多牌风 LoRA-RL 驱动：\n"
-    "- **4 种独立牌风 + 盲盒隐藏牌风 + 局势变速**：支持终局揭晓全场底牌、实弹位置、每步 AI 诈唬概率与盲盒牌风。\n"
-    "- **ZeroGPU 配额说明**：公开访问默认使用**你自己的 Hugging Face ZeroGPU 免费/PRO 额度**（建议登录 HF 账号获得更高额度）；也可点击右上角 **Duplicate this Space** 复制到个人空间独立运行。\n"
-    "- **省额度机制**：规则 Bot 与小分类器回合不消耗 GPU；4-AI 观战或长连续 AI 回合每次最多推进 6 步后自动暂停，点击「🔄 继续 AI 回合」即可继续。"
-)
-
 demo = create_ui(
     DEMO_CONFIG,
     log_path=None,
     prewarm=False,
     backend_override=BACKEND,
     max_ai_steps_per_click=6,
-    demo_banner_md=DEMO_BANNER_MD,
+    is_hf_demo=True,
 )
 
 if __name__ == "__main__":
-    demo.queue(default_concurrency_limit=4).launch(ssr_mode=False)
+    demo.queue(default_concurrency_limit=4).launch(
+        ssr_mode=False,
+        **build_ui_launch_kwargs(),
+    )

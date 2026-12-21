@@ -638,6 +638,7 @@ class HFLocalBackendTests(unittest.TestCase):
                 "assets/small_classifier_weights.json",
                 "src/liars_agent/training/hf_local_backend.py",
                 "src/liars_agent/ui/app.py",
+                "src/liars_agent/ui/presentation.py",
             ):
                 self.assertTrue((staged / rel).exists(), f"Missing staged file: {rel}")
             self.assertFalse((staged / "results").exists())
@@ -667,6 +668,9 @@ clf = factory("small_classifier", 42)
 rl = factory("qwen35_9b_lora_rl_blind_box", 42)
 assert clf.name == "small_classifier"
 assert rl.checkpoint == "FINTERIGION/liars-bar-qwen3.5-9b"
+from liars_agent.ui.presentation import build_ui_launch_kwargs
+launch_kw = build_ui_launch_kwargs()
+assert "theme" in launch_kw and "css" in launch_kw
 print("ISOLATED_BUNDLE_OK")
 """
             env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
